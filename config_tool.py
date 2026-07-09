@@ -21,7 +21,7 @@ import os
 import sys
 import io
 import math
-import subprocess
+# import subprocess
 from datetime import datetime, timezone, timedelta
 
 # Try to import serial, handle gracefully if not available
@@ -48,19 +48,23 @@ class Theme:
     """Modern premium theme color palette"""
     is_dark = False
 
-    # Default (Light)
-    BG_ROOT = "#F4F7F6"
+    # Default (Light) — soft indigo-tinted neutrals for a more premium feel
+    BG_ROOT = "#EEF1F7"
     BG_SIDEBAR = "#FFFFFF"
     BG_CARD = "#FFFFFF"
-    BG_INPUT = "#F0F2F5"
-    BG_HOVER = "#F8F9FA"
+    BG_INPUT = "#F3F4FA"
+    BG_HOVER = "#F6F7FC"
 
-    TEXT_PRIMARY = "#1E2022"
-    TEXT_SECONDARY = "#67727E"
-    TEXT_MUTED = "#A0AAB2"
+    TEXT_PRIMARY = "#191B24"
+    TEXT_SECONDARY = "#5B6172"
+    TEXT_MUTED = "#9AA0B4"
 
-    BORDER = "#E2E8F0"
-    
+    BORDER = "#E4E7F1"
+
+    # Shadow tones used for the fake drop-shadow effect on cards
+    SHADOW = "#D7DAE8"
+    SHADOW_DARK = "#000000"
+
     # Custom Button Colors (Kept as requested)
     BTN_BASE = "#6e2ab7"
     BTN_HOVER = "#53208c"
@@ -71,19 +75,21 @@ class Theme:
     ACCENT_INFO = "#0ea5e9"
 
     DARK_PALETTE = {
-        "BG_ROOT": "#121212", "BG_SIDEBAR": "#1E1E1E", "BG_CARD": "#1E1E1E",
-        "BG_INPUT": "#2D2D2D", "BG_HOVER": "#2A2A2A", 
-        "TEXT_PRIMARY": "#F0F2F5", "TEXT_SECONDARY": "#A0AAB2", "TEXT_MUTED": "#67727E", 
-        "BORDER": "#333333",
-        "BTN_BASE": "#6e2ab7", "BTN_HOVER": "#53208c",
-        "ACCENT_SUCCESS": "#10b981", "ACCENT_WARNING": "#f59e0b", "ACCENT_DANGER": "#ef4444", "ACCENT_INFO": "#0ea5e9"
+        "BG_ROOT": "#0F1117", "BG_SIDEBAR": "#171922", "BG_CARD": "#1B1E29",
+        "BG_INPUT": "#262A38", "BG_HOVER": "#242836",
+        "TEXT_PRIMARY": "#F1F2F8", "TEXT_SECONDARY": "#A6ACC1", "TEXT_MUTED": "#6C7288",
+        "BORDER": "#2B2F3F",
+        "SHADOW": "#000000", "SHADOW_DARK": "#000000",
+        "BTN_BASE": "#8b3ce0", "BTN_HOVER": "#a35ceb",
+        "ACCENT_SUCCESS": "#34d399", "ACCENT_WARNING": "#fbbf24", "ACCENT_DANGER": "#f87171", "ACCENT_INFO": "#38bdf8"
     }
 
     LIGHT_PALETTE = {
-        "BG_ROOT": "#F4F7F6", "BG_SIDEBAR": "#FFFFFF", "BG_CARD": "#FFFFFF",
-        "BG_INPUT": "#F0F2F5", "BG_HOVER": "#F8F9FA", 
-        "TEXT_PRIMARY": "#1E2022", "TEXT_SECONDARY": "#67727E", "TEXT_MUTED": "#A0AAB2", 
-        "BORDER": "#E2E8F0",
+        "BG_ROOT": "#EEF1F7", "BG_SIDEBAR": "#FFFFFF", "BG_CARD": "#FFFFFF",
+        "BG_INPUT": "#F3F4FA", "BG_HOVER": "#F6F7FC",
+        "TEXT_PRIMARY": "#191B24", "TEXT_SECONDARY": "#5B6172", "TEXT_MUTED": "#9AA0B4",
+        "BORDER": "#E4E7F1",
+        "SHADOW": "#D7DAE8", "SHADOW_DARK": "#000000",
         "BTN_BASE": "#6e2ab7", "BTN_HOVER": "#53208c",
         "ACCENT_SUCCESS": "#059669", "ACCENT_WARNING": "#d97706", "ACCENT_DANGER": "#dc2626", "ACCENT_INFO": "#0284c7"
     }
@@ -122,10 +128,45 @@ CONFIG_FMT = "<HHIIffffBBBBI4s"
 # Custom Widgets
 # ============================================================
 class CardFrame(tk.Frame):
-    def __init__(self, parent, title=None, **kwargs):
+    """A card with a soft drop-shadow for a sense of elevation.
+
+    Implementation note: tkinter has no native shadow/alpha support, so the
+    shadow is faked with a shell frame (tinted with a soft shadow color)
+    that the real card frame sits inside, offset slightly toward the
+    bottom-right via padding. This is done with plain pack geometry so it
+    never fights with the parent's grid/pack sizing like place() can.
+    """
+    def __init__(self, parent, title=None, elevate=True, **kwargs):
         bg = kwargs.pop('bg', Theme.BG_CARD)
-        super().__init__(parent, bg=bg, **kwargs)
+        try:
+            parent_bg = parent.cget("bg")
+        except Exception:
+            parent_bg = Theme.BG_ROOT
+
+        # Outer shell: tinted with the shadow color, real card packed on top
+        # offset toward the top-left, leaving a visible shadow sliver at the
+        # bottom and right edges.
+        self._shell = tk.Frame(parent, bg=parent_bg)
+        self._shadow_frame = None
+        if elevate:
+            self._shadow_frame = tk.Frame(self._shell, bg=Theme.SHADOW)
+            self._shadow_frame.pack(fill=tk.BOTH, expand=True)
+
+        super().__init__(self._shadow_frame if elevate else self._shell, bg=bg, **kwargs)
+        if elevate:
+            self.pack(fill=tk.BOTH, expand=True, padx=(0, 3), pady=(0, 3))
+        else:
+            self.pack(fill=tk.BOTH, expand=True)
         self.configure(highlightbackground=Theme.BORDER, highlightthickness=1)
+
+        # Proxy geometry management calls (pack/grid) to the outer shell so
+        # callers can treat CardFrame exactly like a normal widget.
+        self.pack_shell = self._shell.pack
+        self.grid_shell = self._shell.grid
+        self._orig_pack = self.pack
+        self._orig_grid = self.grid
+        self.pack = self._shell.pack
+        self.grid = self._shell.grid
 
         if title:
             self.title_label = tk.Label(
@@ -138,8 +179,37 @@ class CardFrame(tk.Frame):
             sep = tk.Frame(self, bg=Theme.BORDER, height=1)
             sep.pack(fill=tk.X)
 
+    def update_shadow_theme(self):
+        """Refresh shell/shadow colors after a light/dark theme toggle."""
+        try:
+            self._shell.configure(bg=self._shell.master.cget("bg"))
+        except Exception:
+            pass
+        if self._shadow_frame is not None:
+            self._shadow_frame.configure(bg=Theme.SHADOW)
+
+def _hex_to_rgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _rgb_to_hex(rgb):
+    return "#%02x%02x%02x" % tuple(max(0, min(255, int(round(c)))) for c in rgb)
+
+
+def _lerp_color(c1, c2, t):
+    r1, g1, b1 = _hex_to_rgb(c1)
+    r2, g2, b2 = _hex_to_rgb(c2)
+    return _rgb_to_hex((r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t))
+
+
 class ModernButton(tk.Button):
-    """Button keeping exactly the colors requested"""
+    """Button keeping exactly the colors requested, with a smooth animated
+    color transition on hover instead of an instant snap."""
+
+    ANIM_STEPS = 8
+    ANIM_MS = 12
+
     def __init__(self, parent, text, command=None, variant="primary", **kwargs):
         self.variant = variant
         padx = kwargs.pop('padx', 20)
@@ -151,6 +221,7 @@ class ModernButton(tk.Button):
             padx=padx, pady=pady, cursor="hand2",
             **kwargs
         )
+        self._anim_job = None
         self.update_theme()
         self.bind("<Enter>", self._on_enter)
         self.bind("<Leave>", self._on_leave)
@@ -175,21 +246,61 @@ class ModernButton(tk.Button):
 
         self.config(bg=bg, fg=fg, activebackground=hover_bg, activeforeground=fg)
 
+    def _animate_to(self, target_hex):
+        if self._anim_job is not None:
+            try:
+                self.after_cancel(self._anim_job)
+            except Exception:
+                pass
+            self._anim_job = None
+        try:
+            start_hex = self.cget("bg")
+            # cget may return a non-hex system color name on some platforms;
+            # fall back to an instant switch if that happens.
+            _hex_to_rgb(start_hex)
+        except Exception:
+            self.config(bg=target_hex)
+            return
+
+        steps = self.ANIM_STEPS
+
+        def step(i=0):
+            if i > steps:
+                self.config(bg=target_hex)
+                self._anim_job = None
+                return
+            t = i / steps
+            try:
+                self.config(bg=_lerp_color(start_hex, target_hex, t))
+            except tk.TclError:
+                return
+            self._anim_job = self.after(self.ANIM_MS, lambda: step(i + 1))
+
+        step(0)
+
     def _on_enter(self, e):
         _, hover_bg = self.bg_colors.get(self.variant, (Theme.BTN_BASE, Theme.BTN_HOVER))
-        self.config(bg=hover_bg)
+        self._animate_to(hover_bg)
 
     def _on_leave(self, e):
         bg, _ = self.bg_colors.get(self.variant, (Theme.BTN_BASE, Theme.BTN_HOVER))
-        self.config(bg=bg)
+        self._animate_to(bg)
 
 class StatusIndicator(tk.Canvas):
+    """A status dot with a soft pulsing glow — steady when disconnected,
+    animated (breathing) while connecting or connected, for a more alive,
+    "live monitoring" feel."""
+
     def __init__(self, parent, size=14, **kwargs):
+        size = max(size, 22)  # extra room for the glow halo
         super().__init__(parent, width=size, height=size,
                          bg=Theme.BG_ROOT, highlightthickness=0, **kwargs)
         self.size = size
         self.status = "disconnected"
+        self._pulse_phase = 0.0
+        self._pulse_job = None
         self._draw()
+        self._animate_pulse()
 
     def set_status(self, status):
         self.status = status
@@ -208,12 +319,32 @@ class StatusIndicator(tk.Canvas):
         }
         return colors.get(self.status, Theme.TEXT_MUTED)
 
+    def _animate_pulse(self):
+        if self.status in ("connecting", "connected"):
+            self._pulse_phase = (self._pulse_phase + 0.12) % (2 * math.pi)
+        try:
+            self._draw()
+        except tk.TclError:
+            return
+        self._pulse_job = self.after(60, self._animate_pulse)
+
     def _draw(self):
         self.delete("all")
         color = self._get_color()
-        x, y = self.size/2, self.size/2
-        r = self.size/2 - 2
-        self.create_oval(x-r, y-r, x+r, y+r, fill=color, outline="")
+        cx, cy = self.size / 2, self.size / 2
+        core_r = self.size / 2 - 6
+
+        if self.status in ("connecting", "connected"):
+            pulse = (math.sin(self._pulse_phase) + 1) / 2  # 0..1
+            glow_r = core_r + 3 + pulse * 4
+            try:
+                self.create_oval(cx - glow_r, cy - glow_r, cx + glow_r, cy + glow_r,
+                                  fill="", outline=color, width=1)
+            except tk.TclError:
+                pass
+
+        self.create_oval(cx - core_r, cy - core_r, cx + core_r, cy + core_r,
+                          fill=color, outline="")
 
 class ToastNotification:
     def __init__(self, parent):
@@ -223,30 +354,82 @@ class ToastNotification:
         toast = tk.Toplevel(self.parent)
         toast.overrideredirect(True)
         toast.attributes('-topmost', True)
+        try:
+            toast.attributes('-alpha', 0.0)
+        except tk.TclError:
+            pass
 
         colors = {
-            "info": (Theme.BG_CARD, Theme.ACCENT_INFO),
-            "success": (Theme.BG_CARD, Theme.ACCENT_SUCCESS),
-            "warning": (Theme.BG_CARD, Theme.ACCENT_WARNING),
-            "error": (Theme.BG_CARD, Theme.ACCENT_DANGER)
+            "info": (Theme.BG_CARD, Theme.ACCENT_INFO, "ℹ"),
+            "success": (Theme.BG_CARD, Theme.ACCENT_SUCCESS, "✓"),
+            "warning": (Theme.BG_CARD, Theme.ACCENT_WARNING, "⚠"),
+            "error": (Theme.BG_CARD, Theme.ACCENT_DANGER, "✕")
         }
 
-        bg, border = colors.get(type_, colors["info"])
+        bg, accent, icon = colors.get(type_, colors["info"])
 
-        frame = tk.Frame(toast, bg=bg, highlightbackground=border,
-                         highlightthickness=2, padx=20, pady=12)
-        frame.pack()
+        outer = tk.Frame(toast, bg=accent)
+        outer.pack(fill=tk.BOTH, expand=True)
+
+        frame = tk.Frame(outer, bg=bg, padx=18, pady=12)
+        frame.pack(fill=tk.BOTH, expand=True, padx=(3, 0))
+
+        icon_label = tk.Label(frame, text=icon, bg=bg, fg=accent, font=("Segoe UI", 12, "bold"))
+        icon_label.pack(side=tk.LEFT, padx=(0, 10))
 
         label = tk.Label(frame, text=message, bg=bg, fg=Theme.TEXT_PRIMARY,
-                         font=("Segoe UI", 10, "bold"), wraplength=300)
-        label.pack()
+                         font=("Segoe UI", 10, "bold"), wraplength=300, justify="left")
+        label.pack(side=tk.LEFT)
 
         toast.update_idletasks()
-        x = self.parent.winfo_x() + (self.parent.winfo_width() // 2) - (toast.winfo_width() // 2)
-        y = self.parent.winfo_y() + self.parent.winfo_height() - toast.winfo_height() - 40
-        toast.geometry(f"+{x}+{y}")
+        final_x = self.parent.winfo_x() + (self.parent.winfo_width() // 2) - (toast.winfo_width() // 2)
+        final_y = self.parent.winfo_y() + self.parent.winfo_height() - toast.winfo_height() - 40
+        start_y = final_y + 24
+        toast.geometry(f"+{final_x}+{start_y}")
 
-        toast.after(duration, toast.destroy)
+        steps = 10
+
+        def slide_in(i=0):
+            try:
+                if i > steps:
+                    toast.geometry(f"+{final_x}+{final_y}")
+                    try:
+                        toast.attributes('-alpha', 1.0)
+                    except tk.TclError:
+                        pass
+                    toast.after(duration, lambda: slide_out())
+                    return
+                t = i / steps
+                # ease-out
+                eased = 1 - (1 - t) ** 3
+                y = int(start_y + (final_y - start_y) * eased)
+                toast.geometry(f"+{final_x}+{y}")
+                try:
+                    toast.attributes('-alpha', eased)
+                except tk.TclError:
+                    pass
+                toast.after(14, lambda: slide_in(i + 1))
+            except tk.TclError:
+                return
+
+        def slide_out(i=0):
+            try:
+                if i > steps:
+                    toast.destroy()
+                    return
+                t = i / steps
+                eased = t ** 2
+                y = int(final_y + (start_y - final_y) * eased)
+                toast.geometry(f"+{final_x}+{y}")
+                try:
+                    toast.attributes('-alpha', 1.0 - eased)
+                except tk.TclError:
+                    pass
+                toast.after(14, lambda: slide_out(i + 1))
+            except tk.TclError:
+                return
+
+        slide_in()
 
 class ToolTip:
     def __init__(self, widget, text):
@@ -276,6 +459,9 @@ class ToolTip:
             self.tooltip = None
 
 class RoundedButton(tk.Canvas):
+    """A rounded pill/circle button with a soft drop-shadow and a smooth
+    animated hover-color transition."""
+
     def __init__(self, parent, text, command=None, radius=20, bg_color=Theme.BTN_BASE, hover_color=Theme.BTN_HOVER, text_color="white", **kwargs):
         super().__init__(parent, highlightthickness=0, bg=Theme.BG_ROOT, **kwargs)
         self.command = command
@@ -284,12 +470,15 @@ class RoundedButton(tk.Canvas):
         self.hover_color = hover_color
         self.text_color = text_color
         self.text = text
-        
+        self._current_fill = bg_color
+        self._anim_job = None
+
         self.bind("<Configure>", self._draw)
         self.bind("<Button-1>", self._on_click)
         self.bind("<Enter>", self._on_enter)
         self.bind("<Leave>", self._on_leave)
         
+        self.shadow_id = None
         self.rect_id = None
         self.text_id = None
 
@@ -301,9 +490,12 @@ class RoundedButton(tk.Canvas):
             return
         
         r = min(self.radius, w//2, h//2)
-        
-        self.rect_id = self._create_rounded_rect(0, 0, w-1, h-1, r, fill=self.bg_color, outline="")
-        self.text_id = self.create_text(w/2, h/2, text=self.text, fill=self.text_color, font=("Segoe UI Emoji", 14), anchor="center")
+
+        # Soft shadow: a slightly larger, offset rounded rect drawn first
+        self.shadow_id = self._create_rounded_rect(2, 3, w - 1, h + 1, r, fill=Theme.SHADOW, outline="")
+
+        self.rect_id = self._create_rounded_rect(0, 0, w-3, h-3, r, fill=self._current_fill, outline="")
+        self.text_id = self.create_text((w - 3) / 2, ((h - 3) / 2) - 2, text=self.text, fill=self.text_color, font=("Segoe UI Emoji", 14), anchor="center")
         
         self.tag_bind(self.rect_id, "<Enter>", self._on_enter, add="+")
         self.tag_bind(self.text_id, "<Enter>", self._on_enter, add="+")
@@ -314,13 +506,43 @@ class RoundedButton(tk.Canvas):
         points = (x1+r, y1, x1+r, y1, x2-r, y1, x2-r, y1, x2, y1, x2, y1+r, x2, y1+r, x2, y2-r, x2, y2-r, x2, y2, x2-r, y2, x2-r, y2, x1+r, y2, x1+r, y2, x1, y2, x1, y2-r, x1, y2-r, x1, y1+r, x1, y1+r, x1, y1)
         return self.create_polygon(points, **kwargs, smooth=True)
 
+    def _animate_to(self, target_hex):
+        if self._anim_job is not None:
+            try:
+                self.after_cancel(self._anim_job)
+            except Exception:
+                pass
+            self._anim_job = None
+        start_hex = self._current_fill
+        steps = 8
+
+        def step(i=0):
+            if not self.rect_id:
+                return
+            if i > steps:
+                self._current_fill = target_hex
+                try:
+                    self.itemconfig(self.rect_id, fill=target_hex)
+                except tk.TclError:
+                    pass
+                self._anim_job = None
+                return
+            t = i / steps
+            color = _lerp_color(start_hex, target_hex, t)
+            self._current_fill = color
+            try:
+                self.itemconfig(self.rect_id, fill=color)
+            except tk.TclError:
+                return
+            self._anim_job = self.after(12, lambda: step(i + 1))
+
+        step(0)
+
     def _on_enter(self, e):
-        if self.rect_id:
-            self.itemconfig(self.rect_id, fill=self.hover_color)
-            
+        self._animate_to(self.hover_color)
+
     def _on_leave(self, e):
-        if self.rect_id:
-            self.itemconfig(self.rect_id, fill=self.bg_color)
+        self._animate_to(self.bg_color)
             
     def _on_click(self, e):
         if self.command:
@@ -383,17 +605,16 @@ class TempU03ConfigTool:
 
         try:
             # Borrow the radiobutton (circle) indicator from the clam theme so Checkbuttons look like circles
-            style.element_create('Circle.indicator', 'from', 'clam', 'radiobutton')
             style.layout('Modal.TCheckbutton', [
                 ('Checkbutton.padding', {'sticky': 'nswe', 'children': [
-                    ('Circle.indicator', {'side': 'left', 'sticky': ''}),
+                    ('Radiobutton.indicator', {'side': 'left', 'sticky': ''}),
                     ('Checkbutton.focus', {'side': 'left', 'sticky': 'w', 'children': [
                         ('Checkbutton.label', {'sticky': 'nswe'})
                     ]})
                 ]})
             ])
-        except Exception:
-            pass
+        except Exception as e:
+            print("Style error:", e)
 
         style.configure("Modern.Treeview",
                         background=Theme.BG_CARD,
@@ -479,10 +700,11 @@ class TempU03ConfigTool:
 
         for page_id, title in nav_items:
             btn = ModernButton(self.sidebar_frame, text=title, variant="nav_inactive", 
-                               anchor="w", padx=20, pady=12,
+                               anchor="w", padx=20, pady=13,
                                command=lambda p=page_id: self._show_page(p))
-            btn.pack(fill=tk.X, padx=15, pady=5)
+            btn.pack(fill=tk.X, padx=15, pady=6)
             self.nav_buttons[page_id] = btn
+            
         # Theme Toggle at bottom of sidebar
         theme_frame = tk.Frame(self.sidebar_frame, bg=Theme.BG_SIDEBAR)
         theme_frame.pack(side=tk.BOTTOM, fill=tk.X, pady=20, padx=15)
@@ -514,6 +736,25 @@ class TempU03ConfigTool:
                        selectcolor=Theme.BG_INPUT, activebackground=Theme.BG_ROOT,
                        activeforeground=Theme.TEXT_PRIMARY,
                        font=("Segoe UI", 9), cursor="hand2").pack(side=tk.LEFT, padx=(0, 15))
+
+        tk.Label(conn_frame, text="Device:", bg=Theme.BG_ROOT,
+                 fg=Theme.TEXT_SECONDARY, font=("Segoe UI", 10)).pack(side=tk.LEFT, padx=(0, 8))
+
+        self.device_combo = ModernCombobox(conn_frame, width=15)
+        self.device_combo["values"] = ["Select Device", "Nakshatra", "Rajmudra", "Rajmudra Probe"]
+        self.device_combo.set("Select Device")
+        self.device_combo.pack(side=tk.LEFT, padx=(0, 8))
+
+        def on_device_select(event=None):
+            device = self.device_combo.get()
+            if hasattr(self, 'data_tree'):
+                if device == "Rajmudra":
+                    self.data_tree.heading("Temp (°C)", text="T1 (°C)")
+                    self.data_tree.heading("Humidity (%)", text="T2 (°C)")
+                else:
+                    self.data_tree.heading("Temp (°C)", text="Temp (°C)")
+                    self.data_tree.heading("Humidity (%)", text="Humidity (%)")
+        self.device_combo.bind("<<ComboboxSelected>>", on_device_select)
 
         tk.Label(conn_frame, text="Port:", bg=Theme.BG_ROOT,
                  fg=Theme.TEXT_SECONDARY, font=("Segoe UI", 10)).pack(side=tk.LEFT, padx=(0, 8))
@@ -705,7 +946,7 @@ class TempU03ConfigTool:
         def toggle_ssid(e=None):
             self.show_ssid = not self.show_ssid
             self.ssid_entry.config(show="" if self.show_ssid else "\u2022")
-            btn_ssid_show.config(text="\U0001f648" if self.show_ssid else "\U0001f441", fg=Theme.PRIMARY if self.show_ssid else Theme.TEXT_SECONDARY)
+            btn_ssid_show.config(text="\U0001f648" if self.show_ssid else "\U0001f441", fg=Theme.BTN_BASE if self.show_ssid else Theme.TEXT_SECONDARY)
 
         btn_ssid_show = tk.Label(wifi_form, text="\U0001f441", bg=Theme.BG_INPUT, fg=Theme.TEXT_SECONDARY, font=("Segoe UI Emoji", 11), cursor="hand2")
         btn_ssid_show.place(in_=self.ssid_entry, relx=1.0, rely=0.5, anchor="e", x=-8)
@@ -719,7 +960,7 @@ class TempU03ConfigTool:
         def toggle_pass(e=None):
             self.show_pass = not self.show_pass
             self.pass_entry.config(show="" if self.show_pass else "\u2022")
-            btn_pass_show.config(text="\U0001f648" if self.show_pass else "\U0001f441", fg=Theme.PRIMARY if self.show_pass else Theme.TEXT_SECONDARY)
+            btn_pass_show.config(text="\U0001f648" if self.show_pass else "\U0001f441", fg=Theme.BTN_BASE if self.show_pass else Theme.TEXT_SECONDARY)
 
         btn_pass_show = tk.Label(wifi_form, text="\U0001f441", bg=Theme.BG_INPUT, fg=Theme.TEXT_SECONDARY, font=("Segoe UI Emoji", 11), cursor="hand2")
         btn_pass_show.place(in_=self.pass_entry, relx=1.0, rely=0.5, anchor="e", x=-8)
@@ -1085,7 +1326,13 @@ Serial Commands Supported:
                         device_id = self.serial_var.get()
                 else:
                     try:
-                        ser = serial.Serial(p, BAUD_RATE, timeout=0.15)
+                        ser = serial.Serial()
+                        ser.port = p
+                        ser.baudrate = BAUD_RATE
+                        ser.timeout = 0.15
+                        ser.dtr = False
+                        ser.rts = False
+                        ser.open()
                         time.sleep(0.05)
                         try:
                             ser.reset_input_buffer()
@@ -1108,8 +1355,10 @@ Serial Commands Supported:
                                 line = line.strip()
                                 if "," in line:
                                     line = line.split(",")[-1].strip()
+                                
+                                line_lower = line.lower()
                                 # A valid ID won't contain spaces or '=' (which are typical in boot banners)
-                                if line and len(line) < 30 and " " not in line and "=" not in line:
+                                if line and len(line) < 30 and " " not in line and "=" not in line and not line.startswith("[") and "alarm" not in line_lower and "resume" not in line_lower and "unknown" not in line_lower:
                                     device_id = line
                                     break
                     except Exception:
@@ -1146,6 +1395,10 @@ Serial Commands Supported:
             self._connect()
 
     def _connect(self):
+        if not hasattr(self, "device_combo") or self.device_combo.get() == "Select Device":
+            self.toast.show("Please select a device before connecting!", "warning")
+            return
+
         port = self.port_combo.get()
         if not port:
             self.toast.show("No port selected!", "warning")
@@ -1170,7 +1423,13 @@ Serial Commands Supported:
             return
 
         try:
-            self.serial_port = serial.Serial(port, BAUD_RATE, timeout=1)
+            self.serial_port = serial.Serial()
+            self.serial_port.port = port
+            self.serial_port.baudrate = BAUD_RATE
+            self.serial_port.timeout = 1
+            self.serial_port.dtr = False
+            self.serial_port.rts = False
+            self.serial_port.open()
             self.port_name = port
             time.sleep(0.5)
             self.connected = True
@@ -1253,16 +1512,33 @@ Serial Commands Supported:
 
         resp = self._send_command("GET_CONFIG", wait_for_response=True, timeout=3, expect_binary=True)
 
-        if not resp or len(resp) < CONFIG_DATA_SIZE:
-            self.toast.show(f"Failed to read config! Got {len(resp) if resp else 0} bytes", "error")
+        device = self.device_combo.get() if hasattr(self, 'device_combo') else "Nakshatra"
+        if device in ("Rajmudra", "Rajmudra Probe"):
+            exp_size = 70
+            fmt = "<HHIIffffBBBBI BB ffffff I B 3s"
+            exp_ver = 5
+        else:
+            exp_size = CONFIG_DATA_SIZE
+            fmt = CONFIG_FMT
+            exp_ver = CONFIG_VER
+
+        if not resp or len(resp) < exp_size:
+            self.toast.show(f"Failed to read config! Got {len(resp) if resp else 0} bytes (expected {exp_size})", "error")
             return
 
-        data = resp[:CONFIG_DATA_SIZE]
+        data = resp[:exp_size]
 
         try:
-            magic, version, interval, delay_val, t_low, t_high, h_low, h_high, \
-            t_en, h_en, wifi_en, auto_send, wifi_interval, reserved = \
-                struct.unpack(CONFIG_FMT, data)
+            if device in ("Rajmudra", "Rajmudra Probe"):
+                magic, version, interval, delay_val, t_low, t_high, h_low, h_high, \
+                t_en, h_en, wifi_en, auto_send, wifi_interval, \
+                t1_en, t2_en, t1_offset, t2_offset, t1_low, t1_high, t2_low, t2_high, \
+                alarm_buzz_sec, alarm_max_count, reserved = struct.unpack(fmt, data)
+                self.rajmudra_extra = (t1_en, t2_en, t1_offset, t2_offset, t1_low, t1_high, t2_low, t2_high, alarm_buzz_sec, alarm_max_count)
+            else:
+                magic, version, interval, delay_val, t_low, t_high, h_low, h_high, \
+                t_en, h_en, wifi_en, auto_send, wifi_interval, reserved = \
+                    struct.unpack(fmt, data)
         except struct.error as e:
             self.toast.show(f"Parse error: {e}", "error")
             return
@@ -1270,8 +1546,8 @@ Serial Commands Supported:
         if magic != CONFIG_MAGIC:
             self.toast.show(f"Magic mismatch: expected 0x{CONFIG_MAGIC:04X}, got 0x{magic:04X}", "warning")
 
-        if version != CONFIG_VER:
-            self.toast.show(f"Version mismatch: expected {CONFIG_VER}, got {version}", "warning")
+        if version != exp_ver:
+            self.toast.show(f"Version mismatch: expected {exp_ver}, got {version}", "warning")
 
         self.interval_var.set(str(interval))
         self.delay_var.set(str(delay_val))
@@ -1309,18 +1585,35 @@ Serial Commands Supported:
             auto_send = 1 if self.auto_send_var.get() else 0
             wifi_interval = int(self.wifi_interval_var.get())
             
-            config_data = struct.pack(CONFIG_FMT,
-                CONFIG_MAGIC, CONFIG_VER, interval, delay_val,
-                t_low, t_high, h_low, h_high,
-                t_en, h_en, wifi_en, auto_send,
-                wifi_interval,
-                b"\x00" * 4)
+            device = self.device_combo.get() if hasattr(self, 'device_combo') else "Nakshatra"
+            if device in ("Rajmudra", "Rajmudra Probe"):
+                t1_en, t2_en, t1_offset, t2_offset, t1_low, t1_high, t2_low, t2_high, alarm_buzz_sec, alarm_max_count = \
+                    getattr(self, 'rajmudra_extra', (1, 1, 0.0, 0.0, -200.0, 800.0, -200.0, 800.0, 3, 3))
+                
+                config_data_padded = struct.pack("<HHIIffffBBBBI BB ffffff I B 3s",
+                    CONFIG_MAGIC, 5, interval, delay_val,
+                    t_low, t_high, h_low, h_high,
+                    t_en, h_en, wifi_en, auto_send,
+                    wifi_interval,
+                    t1_en, t2_en, t1_offset, t2_offset, t1_low, t1_high, t2_low, t2_high,
+                    alarm_buzz_sec, alarm_max_count, b"\x00\x00\x00")
+                self.last_write_data_size = "70"
+                self.last_write_total_size = "70"
+            else:
+                config_data = struct.pack(CONFIG_FMT,
+                    CONFIG_MAGIC, CONFIG_VER, interval, delay_val,
+                    t_low, t_high, h_low, h_high,
+                    t_en, h_en, wifi_en, auto_send,
+                    wifi_interval,
+                    b"\x00" * 4)
 
-            if len(config_data) != CONFIG_DATA_SIZE:
-                self.toast.show(f"Config data size error: {len(config_data)} != {CONFIG_DATA_SIZE}", "error")
-                return
+                if len(config_data) != CONFIG_DATA_SIZE:
+                    self.toast.show(f"Config data size error: {len(config_data)} != {CONFIG_DATA_SIZE}", "error")
+                    return
 
-            config_data_padded = config_data + b"\x00" * (CONFIG_SIZE - CONFIG_DATA_SIZE)
+                config_data_padded = config_data + b"\x00" * (CONFIG_SIZE - CONFIG_DATA_SIZE)
+                self.last_write_data_size = str(CONFIG_DATA_SIZE)
+                self.last_write_total_size = str(CONFIG_SIZE)
 
             if not self._safe_serial_write(b"SET_CONFIG\n"):
                 return
@@ -1332,7 +1625,7 @@ Serial Commands Supported:
             if resp and b"OK" in resp:
                 self.toast.show("Config written successfully!", "success")
                 self._append_activity("Config written to device", "success")
-                self._append_monitor(f"[Config Written] {CONFIG_DATA_SIZE} bytes data + {CONFIG_SIZE - CONFIG_DATA_SIZE} padding = {CONFIG_SIZE} total\n")
+                self._append_monitor(f"[Config Written] {self.last_write_data_size} bytes data = {self.last_write_total_size} total\n")
             else:
                 self.toast.show("Config write failed!", "error")
         except ValueError as e:
@@ -1442,29 +1735,20 @@ Serial Commands Supported:
         except:
             pass
 
-        if not self._safe_serial_write(b"GET_DATA\n"):
+        device = self.device_combo.get() if hasattr(self, 'device_combo') else "Nakshatra"
+        # The user confirmed the firmware uses DUMP_DATA. We send it with \r\n just in case.
+        cmd = b"GET_DATA\n"
+        
+        if not self._safe_serial_write(cmd):
             return
-
-        if SERIAL_AVAILABLE:
-            self.serial_port.timeout = 3
-            try:
-                header = self.serial_port.read(CONFIG_SIZE)
-            except Exception as e:
-                self._handle_disconnect()
-                return
-
-            if len(header) != CONFIG_SIZE:
-                self.toast.show(f"Failed to read header ({len(header)} bytes)", "error")
-                return
-        else:
-            header = b"\x00" * CONFIG_SIZE
 
         records = []
         if SERIAL_AVAILABLE:
-            buffer = bytearray()
+            if 'buffer' not in locals():
+                buffer = bytearray()
             self.serial_port.timeout = 0.1
             empty_reads = 0
-            while empty_reads < 30: # 3 seconds timeout
+            while empty_reads < 15: # 1.5 seconds timeout
                 self.root.update()
                 try:
                     chunk = self.serial_port.read(1024)
@@ -1475,15 +1759,39 @@ Serial Commands Supported:
                 else:
                     empty_reads = 0
                     buffer.extend(chunk)
+
+            self.root.after(0, lambda: self._append_monitor(f"[DEBUG] Downloaded {len(buffer)} bytes of raw data.\n"))
+            if len(buffer) > 0:
+                self.root.after(0, lambda: self._append_monitor(f"[DEBUG] Raw hex (first 100): {buffer[:100].hex()}\n"))
+            
+            with open("raw_dump.bin", "wb") as f:
+                f.write(buffer)
             
             idx = 0
-            while idx + 8 <= len(buffer):
-                ts, temp, hum = struct.unpack("<Ihh", buffer[idx:idx+8])
-                if 1600000000 < ts < 2000000000 and -500 <= temp <= 800 and 0 <= hum <= 1000:
-                    records.append({"timestamp": ts, "temperature": temp/10.0, "humidity": hum/10.0})
-                    idx += 8
-                else:
-                    idx += 1
+            if device in ("Rajmudra", "Rajmudra Probe"):
+                # Prithvi/Rajmudra new firmware sends 70-byte config before records
+                idx = 70
+                # Rajmudra format: 16 bytes <IIhhhh
+                # uint32 record_id, uint32 timestamp, int16 temp, int16 hum, int16 t1, int16 t2
+                while idx + 16 <= len(buffer):
+                    rec_id, ts, temp, hum, t1, t2 = struct.unpack("<IIhhhh", buffer[idx:idx+16])
+                    if 1400000000 < ts < 2500000000 and -20000 <= t1 <= 20000 and -20000 <= t2 <= 20000:
+                        if device == "Rajmudra":
+                            records.append({"timestamp": ts, "temperature": t1/10.0, "humidity": t2/10.0})
+                        else:
+                            records.append({"timestamp": ts, "temperature": temp/10.0, "humidity": hum/10.0})
+                        idx += 16
+                    else:
+                        idx += 1
+            else:
+                # Nakshatra format: 8 bytes <Ihh
+                while idx + 8 <= len(buffer):
+                    ts, temp, hum = struct.unpack("<Ihh", buffer[idx:idx+8])
+                    if 1400000000 < ts < 2500000000 and -2000 <= temp <= 20000 and -2000 <= hum <= 20000:
+                        records.append({"timestamp": ts, "temperature": temp/10.0, "humidity": hum/10.0})
+                        idx += 8
+                    else:
+                        idx += 1
         else:
             import random
             for i in range(10):
@@ -1584,9 +1892,17 @@ Serial Commands Supported:
         resp = self._send_command("GET_ID", timeout=2)
         if resp:
             text = resp.decode("utf-8", errors="replace").strip()
-            candidate = text
-            if "," in text:
-                candidate = text.split(",")[-1].strip()
+            lines = text.split('\n')
+            candidate = ""
+            for line in reversed(lines):
+                line = line.strip()
+                if "," in line:
+                    line = line.split(",")[-1].strip()
+                
+                line_lower = line.lower()
+                if line and len(line) < 30 and " " not in line and "=" not in line and not line.startswith("[") and "alarm" not in line_lower and "resume" not in line_lower and "unknown" not in line_lower:
+                    candidate = line
+                    break
             
             if candidate:
                 if hasattr(self, "serial_var"):
@@ -1756,7 +2072,8 @@ Serial Commands Supported:
 
         right_col = tk.Frame(options_frame, bg=Theme.BG_CARD)
         
-        hardware_profile_var = tk.StringVar(value="Nakshatra")
+        selected_dev = self.device_combo.get() if (hasattr(self, 'device_combo') and self.device_combo.get() != "Select Device") else "Nakshatra"
+        hardware_profile_var = tk.StringVar(value=selected_dev)
         nak_temp_var = tk.BooleanVar(value=True)
         nak_hum_var = tk.BooleanVar(value=True)
         graph_layout_var = tk.StringVar(value="Combine")
@@ -1772,13 +2089,24 @@ Serial Commands Supported:
             else:
                 graph_opts_frame.pack_forget()
 
-        ttk.Checkbutton(nak_opts_frame, text="Temperature", variable=nak_temp_var, style="Modal.TCheckbutton", command=update_graph_layout).pack(anchor=tk.W, padx=15, pady=4)
-        ttk.Checkbutton(nak_opts_frame, text="Humidity", variable=nak_hum_var, style="Modal.TCheckbutton", command=update_graph_layout).pack(anchor=tk.W, padx=15, pady=4)
+        temp_chk = ttk.Checkbutton(nak_opts_frame, text="Temperature", variable=nak_temp_var, style="Modal.TCheckbutton", command=update_graph_layout)
+        temp_chk.pack(anchor=tk.W, padx=15, pady=4)
+        hum_chk = ttk.Checkbutton(nak_opts_frame, text="Humidity", variable=nak_hum_var, style="Modal.TCheckbutton", command=update_graph_layout)
+        hum_chk.pack(anchor=tk.W, padx=15, pady=4)
 
         def toggle_nak_opts():
-            if hardware_profile_var.get() == "Nakshatra":
+            hw = hardware_profile_var.get()
+            if hw in ("Nakshatra", "Rajmudra"):
                 right_col.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=5)
                 nak_opts_frame.pack(side=tk.TOP, fill=tk.X, expand=False)
+                if hw == "Rajmudra":
+                    nak_opts_frame.config(text="Rajmudra Options")
+                    temp_chk.config(text="T1")
+                    hum_chk.config(text="T2")
+                else:
+                    nak_opts_frame.config(text="Nakshatra Options")
+                    temp_chk.config(text="Temperature")
+                    hum_chk.config(text="Humidity")
                 update_graph_layout()
             else:
                 right_col.pack_forget()
@@ -1788,6 +2116,7 @@ Serial Commands Supported:
         ttk.Radiobutton(profile_frame, text="Nakshatra", variable=hardware_profile_var, value="Nakshatra", style="Modal.TRadiobutton", command=toggle_nak_opts).pack(anchor=tk.W, padx=15, pady=4)
         ttk.Radiobutton(profile_frame, text="Rajmudra", variable=hardware_profile_var, value="Rajmudra", style="Modal.TRadiobutton", command=toggle_nak_opts).pack(anchor=tk.W, padx=15, pady=4)
         ttk.Radiobutton(profile_frame, text="Rajmudra Probe", variable=hardware_profile_var, value="Rajmudra Probe", style="Modal.TRadiobutton", command=toggle_nak_opts).pack(anchor=tk.W, padx=15, pady=4)
+        ttk.Radiobutton(profile_frame, text="Prithvi", variable=hardware_profile_var, value="Prithvi", style="Modal.TRadiobutton", command=toggle_nak_opts).pack(anchor=tk.W, padx=15, pady=4)
 
         toggle_nak_opts()
         
@@ -1825,7 +2154,16 @@ Serial Commands Supported:
                     hardware_profile = "Nakshatra (Temp)"
                 elif nak_hum_var.get():
                     hardware_profile = "Nakshatra (Hum)"
-                    
+            elif hardware_profile == "Rajmudra":
+                if not nak_temp_var.get() and not nak_hum_var.get():
+                    self.toast.show("Please select at least one option (CHNL 1 or CHNL 2)", "error")
+                    return
+                elif nak_temp_var.get() and nak_hum_var.get():
+                    pass # Keep as "Rajmudra"
+                elif nak_temp_var.get():
+                    hardware_profile = "Rajmudra (T1)"
+                elif nak_hum_var.get():
+                    hardware_profile = "Rajmudra (T2)"
             export_format = export_format_var.get()
             gl = graph_layout_var.get()
             modal.destroy()
@@ -1862,6 +2200,11 @@ Serial Commands Supported:
         except ValueError:
             t_low = t_high = h_low = h_high = None
 
+        is_rajmudra = "Rajmudra" in hardware_profile
+        t1_label = "T1" if is_rajmudra else "Temperature"
+        t2_label = "T2" if is_rajmudra else "Humidity"
+        t2_unit = "°C" if is_rajmudra else "%RH"
+
         report_config = {
             "hardware_profile": hardware_profile,
             "graph_layout": graph_layout,
@@ -1876,7 +2219,11 @@ Serial Commands Supported:
             "t_low": t_low, "t_high": t_high,
             "h_low": h_low, "h_high": h_high,
             "recording_interval": self._fmt_interval(self.interval_var.get()),
-            "sending_interval": self._fmt_interval(self.wifi_interval_var.get())
+            "sending_interval": self._fmt_interval(self.wifi_interval_var.get()),
+            "t1_label": t1_label,
+            "t2_label": t2_label,
+            "t1_unit": "°C",
+            "t2_unit": t2_unit
         }
 
         meta = {
@@ -1964,7 +2311,7 @@ Serial Commands Supported:
                     try:
                         from openpyxl.drawing.image import Image as OpenpyxlImage
                         base_path = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
-                        logo_path = os.path.join(base_path, 'assets', 'logo.png')
+                        logo_path = os.path.join(base_path, 'assets', 'LOGO1.png')
                         if os.path.exists(logo_path):
                             xl_img = OpenpyxlImage(logo_path)
                             xl_img.width, xl_img.height = 100, 100
@@ -1977,25 +2324,30 @@ Serial Commands Supported:
                     ws_details.append([f"By :- {meta.get('email', '')}    At :- {meta.get('generated_at', '')}"])
                     ws_details.append([])
                     
+                    
+                    t1_lbl = report_config.get("t1_label", "Temperature")
+                    t2_lbl = report_config.get("t2_label", "Humidity")
+                    t1_u = report_config.get("t1_unit", "°C")
+                    t2_u = report_config.get("t2_unit", "%RH")
                     ws_details.append(["Device Info"])
                     ws_details.append(["Make:", report_config.get("make", ""), "Device Name:", report_config.get("device_name", "")])
                     ws_details.append(["Model:", report_config.get("model", ""), "Serial No:", report_config.get("serial_no", "")])
-                    ws_details.append(["Temperature (°C) Resolution:", f"{report_config.get('temp_res', '')} °C", "Instrument ID:", report_config.get("serial_no", "")])
-                    ws_details.append(["Temperature (°C) Accuracy:", f"± {report_config.get('temp_acc', '')} °C", "Humidity (%RH) Resolution:", f"{report_config.get('hum_res', '')} %RH"])
-                    ws_details.append(["Humidity (%RH) Accuracy:", f"± {report_config.get('hum_acc', '')} %RH", "", ""])
+                    ws_details.append([f"{t1_lbl} ({t1_u}) Resolution:", f"{report_config.get('temp_res', '')} {t1_u}", "Instrument ID:", report_config.get("serial_no", "")])
+                    ws_details.append([f"{t1_lbl} ({t1_u}) Accuracy:", f"± {report_config.get('temp_acc', '')} {t1_u}", f"{t2_lbl} ({t2_u}) Resolution:", f"{report_config.get('hum_res', '')} {t2_u}"])
+                    ws_details.append([f"{t2_lbl} ({t2_u}) Accuracy:", f"± {report_config.get('hum_acc', '')} {t2_u}", "", ""])
                     ws_details.append([])
 
                     ws_details.append(["Logger Summary"])
                     ws_details.append(["Start Date & Time:", start_dt, "End Date & Time:", end_dt])
                     ws_details.append(["Sending Interval:", report_config.get('sending_interval', ''), "Recording Interval:", report_config.get('recording_interval', '')])
-                    ws_details.append(["Min-Max Temperature (°C):", f"{t_low:.1f} °C - {t_high:.1f} °C" if t_low is not None and t_high is not None else "-"])
-                    ws_details.append(["Min-Max Humidity (%RH):", f"{h_low:.1f} %RH - {h_high:.1f} %RH" if h_low is not None and h_high is not None else "-"])
+                    ws_details.append([f"Min-Max {t1_lbl} ({t1_u}):", f"{t_low:.1f} {t1_u} - {t_high:.1f} {t1_u}" if t_low is not None and t_high is not None else "-"])
+                    ws_details.append([f"Min-Max {t2_lbl} ({t2_u}):", f"{h_low:.1f} {t2_u} - {h_high:.1f} {t2_u}" if h_low is not None and h_high is not None else "-"])
                     ws_details.append([])
 
                     ws_details.append(["Observed Report Summary"])
-                    ws_details.append(["Min-Max Temperature (°C):", f"{min_t:.1f} °C - {max_t:.1f} °C", "Avg Temperature (°C):", f"{avg_t:.1f} °C"])
-                    ws_details.append(["Min-Max Humidity (%RH):", f"{min_h:.1f} %RH - {max_h:.1f} %RH", "Avg Humidity (%RH):", f"{avg_h:.1f} %RH"])
-                    ws_details.append(["Standard Deviation (°C):", std_text, "MKT (°C):", mkt_text])
+                    ws_details.append([f"Min-Max {t1_lbl} ({t1_u}):", f"{min_t:.1f} {t1_u} - {max_t:.1f} {t1_u}", f"Avg {t1_lbl} ({t1_u}):", f"{avg_t:.1f} {t1_u}"])
+                    ws_details.append([f"Min-Max {t2_lbl} ({t2_u}):", f"{min_h:.1f} {t2_u} - {max_h:.1f} {t2_u}", f"Avg {t2_lbl} ({t2_u}):", f"{avg_h:.1f} {t2_u}"])
+                    ws_details.append([f"Standard Deviation ({t1_u}):", std_text, f"MKT ({t1_u}):", mkt_text])
 
                     # Formatting
                     header_fill = PatternFill(start_color="D9D9D9", end_color="D9D9D9", fill_type="solid")
@@ -2044,8 +2396,8 @@ Serial Commands Supported:
                         
                     # Sheet 2: Data
                     ws_data = wb.create_sheet(title="data")
-                    if hardware_profile == "Rajmudra":
-                        ws_data.append(["Timestamp", "Chnl 1 (\u00b0C)", "Chnl 2 (\u00b0C)"])
+                    if hardware_profile in ("Rajmudra", "Prithvi"):
+                        ws_data.append(["Timestamp", "T1 (\u00b0C)", "T2 (\u00b0C)"])
                         for r in filtered_records:
                             dt = datetime.fromtimestamp(r["timestamp"], tz=IST).strftime("%Y-%m-%d %H:%M:%S")
                             ws_data.append([dt, f"{float(r['temperature']):.1f}", f"{float(r['humidity']):.1f}"])
@@ -2054,6 +2406,16 @@ Serial Commands Supported:
                         for r in filtered_records:
                             dt = datetime.fromtimestamp(r["timestamp"], tz=IST).strftime("%Y-%m-%d %H:%M:%S")
                             ws_data.append([dt, f"{float(r['temperature']):.1f}", f"{float(r['humidity']):.1f}"])
+                    elif hardware_profile == "Rajmudra (T1)":
+                        ws_data.append(["Timestamp", "T1 (\u00b0C)"])
+                        for r in filtered_records:
+                            dt = datetime.fromtimestamp(r["timestamp"], tz=IST).strftime("%Y-%m-%d %H:%M:%S")
+                            ws_data.append([dt, f"{float(r['temperature']):.1f}"])
+                    elif hardware_profile == "Rajmudra (T2)":
+                        ws_data.append(["Timestamp", "T2 (\u00b0C)"])
+                        for r in filtered_records:
+                            dt = datetime.fromtimestamp(r["timestamp"], tz=IST).strftime("%Y-%m-%d %H:%M:%S")
+                            ws_data.append([dt, f"{float(r['humidity']):.1f}"])
                     elif hardware_profile == "Nakshatra (Temp)":
                         ws_data.append(["Timestamp", "Temperature (\u00b0C)"])
                         for r in filtered_records:

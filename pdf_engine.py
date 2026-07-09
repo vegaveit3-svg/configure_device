@@ -60,6 +60,14 @@ class PDFReportGenerator:
     def _make_trend_chart(self, dt_list, values, label, unit, color_hex, legend_fill, low=None, high=None,
                            values2=None, label2=None, unit2=None, color_hex2=None, legend_fill2=None, low2=None, high2=None, title=None):
         import matplotlib.patches as mpatches
+        
+        if len(dt_list) > 2000:
+            step = max(1, len(dt_list) // 1000)
+            dt_list = dt_list[::step]
+            values = values[::step]
+            if values2 is not None:
+                values2 = values2[::step]
+
         fig, ax = plt.subplots(figsize=(7.5, 3.2), dpi=160)
 
         # Primary line plot
@@ -159,6 +167,15 @@ class PDFReportGenerator:
             raise ImportError("Reportlab or Matplotlib is missing.")
 
         styles = getSampleStyleSheet()
+        hw_profile = self.config.get("hardware_profile", "Nakshatra")
+        t1_lbl = self.config.get("t1_label", "Temperature")
+        t2_lbl = self.config.get("t2_label", "Humidity")
+        t1_u = self.config.get("t1_unit", "&#176;C")
+        t2_u = self.config.get("t2_unit", "%RH")
+        if t1_u == "°C": t1_u = "&#176;C"
+        if t2_u == "°C": t2_u = "&#176;C"
+        t1_u_text = self.config.get("t1_unit", "°C")
+        t2_u_text = self.config.get("t2_unit", "%RH")
         h_style = ParagraphStyle("SectionHeading", parent=styles["Heading2"], fontSize=14, textColor=colors.HexColor("#0f3b7d"), spaceAfter=4, spaceBefore=10)
         label_style = ParagraphStyle("Label", parent=styles["Normal"], fontSize=13, textColor=colors.black)
 
@@ -207,43 +224,42 @@ class PDFReportGenerator:
         device_table = Table([
             [kv("Make:", self.config['make']), kv("Device Name:", self.config['device_name'])],
             [kv("Model:", 'SAW.P.FL.26.0.1'), kv("Serial No:", self.config['serial_no'])],
-            [kv("Temperature (&#176;C) Resolution:", f"{self.config['temp_res']} &#176;C"), kv("Instrument ID:", self.config['serial_no'])],
-            [kv("Temperature (&#176;C) Accuracy:", f"&#177; {self.config['temp_acc']} &#176;C"), kv("Humidity (%RH) Resolution:", f"{self.config['hum_res']} %RH")],
-            [kv("Humidity (%RH) Accuracy:", f"&#177; {self.config.get('hum_acc', 3)} %RH"), ""],
+            [kv(f"{t1_lbl} ({t1_u}) Resolution:", f"{self.config['temp_res']} &#176;C"), kv("Instrument ID:", self.config['serial_no'])],
+            [kv(f"{t1_lbl} ({t1_u}) Accuracy:", f"&#177; {self.config['temp_acc']} &#176;C"), kv(f"{t2_lbl} ({t2_u}) Resolution:", f"{self.config['hum_res']} %RH")],
+            [kv(f"{t2_lbl} ({t2_u}) Accuracy:", f"&#177; {self.config.get('hum_acc', 3)} %RH"), ""],
         ], colWidths=[95 * mm, 95 * mm])
         device_table.setStyle(table_style)
         story.append(device_table)
 
         # Logger Summary
         story.append(Paragraph("Logger Summary", h_style))
-        hw_profile = self.config.get("hardware_profile", "Nakshatra")
 
         t_low = self.config['t_low']
         t_high = self.config['t_high']
-        t_range = f"{t_low:.1f} &#176;C / <b>Max Set Temperature (&#176;C):</b>{t_high:.1f} &#176;C" if t_low is not None else "-"
+        t_range = f"{t_low:.1f} {t1_u} / <b>Max Set {t1_lbl} ({t1_u}):</b>{t_high:.1f} {t1_u}" if t_low is not None else "-"
         # p_range = f"{t_low:.1f} &#176;C / <b>Max Set Temp Probe (&#176;C):</b>{t_high:.1f} &#176;C" if t_low is not None else "-"
         h_low = self.config['h_low']
         h_high = self.config['h_high']
-        h_range = f"{h_low:.1f} %RH / <b>Max Set Humidity (%RH):</b>{h_high:.1f} %RH" if h_low is not None else "-"
+        h_range = f"{h_low:.1f} {t2_u} / <b>Max Set {t2_lbl} ({t2_u}):</b>{h_high:.1f} {t2_u}" if h_low is not None else "-"
 
         if hw_profile == "Nakshatra" or hw_profile == "Rajmudra":
             logger_table = Table([
                 [kv("Start Date &amp; Time:", start_dt), kv("End Date &amp; Time:", end_dt)],
                 [kv("Sending Interval:", f"{self.config['sending_interval']} mins"), kv("Recording Interval:", f"{self.config['recording_interval']} mins")],
-                [kv("Min-Max Temperature:", f"{t_low:.1f} &#176;C - {t_high:.1f} &#176;C"), ""],
-                [kv("Min-Max Humidity:", f"{h_low:.1f} %RH - {h_high:.1f} %RH"), ""],
+                [kv(f"Min-Max {t1_lbl}:", f"{t_low:.1f} {t1_u} - {t_high:.1f} {t1_u}"), ""],
+                [kv(f"Min-Max {t2_lbl}:", f"{h_low:.1f} {t2_u} - {h_high:.1f} {t2_u}"), ""],
             ], colWidths=[120 * mm, 70 * mm])
-        elif hw_profile == "Nakshatra (Temp)":
+        elif hw_profile in ("Nakshatra (Temp)", "Rajmudra (T1)"):
             logger_table = Table([
                 [kv("Start Date &amp; Time:", start_dt), kv("End Date &amp; Time:", end_dt)],
                 [kv("Sending Interval:", f"{self.config['sending_interval']} mins"), kv("Recording Interval:", f"{self.config['recording_interval']} mins")],
-                [kv("Min-Max Temperature:", f"{t_low:.1f} &#176;C - {t_high:.1f} &#176;C"), ""],
+                [kv(f"Min-Max {t1_lbl}:", f"{t_low:.1f} {t1_u} - {t_high:.1f} {t1_u}"), ""],
             ], colWidths=[120 * mm, 70 * mm])
-        else:
+        elif hw_profile in ("Nakshatra (Hum)", "Rajmudra (T2)"):
             logger_table = Table([
                 [kv("Start Date &amp; Time:", start_dt), kv("End Date &amp; Time:", end_dt)],
                 [kv("Sending Interval:", f"{self.config['sending_interval']} mins"), kv("Recording Interval:", f"{self.config['recording_interval']} mins")],
-                [kv("Min-Max Humidity:", f"{h_low:.1f} %RH - {h_high:.1f} %RH"), ""],
+                [kv(f"Min-Max {t2_lbl}:", f"{h_low:.1f} {t2_u} - {h_high:.1f} {t2_u}"), ""],
             ], colWidths=[120 * mm, 70 * mm])
 
         logger_table.setStyle(table_style)
@@ -251,23 +267,23 @@ class PDFReportGenerator:
 
         # Observed Report Summary
         story.append(Paragraph("Observed Report Summary", h_style))
-        mkt_text = f"{mkt_t:.1f} &#176;C" if mkt_t is not None else "-"
-        mkt_p_text = f"{mkt_p:.1f} &#176;C" if mkt_p is not None else "-"
+        mkt_text = f"{mkt_t:.1f} {t1_u}" if mkt_t is not None else "-"
+        mkt_p_text = f"{mkt_p:.1f} {t1_u}" if mkt_p is not None else "-"
 
         if hw_profile == "Nakshatra" or hw_profile == "Rajmudra":
             observed_table = Table([
-                [kv("Min - Max Temperature (&#176;C):", f"{min_t:.1f} &#176;C - {max_t:.1f} &#176;C"), kv("Avg Temperature (&#176;C):", f"{avg_t:.1f} &#176;C")],
-                [kv("Min - Max Humidity (%RH):", f"{min_h:.1f} %RH - {max_h:.1f} %RH"), kv("Avg Humidity (%RH):", f"{avg_h:.1f} %RH")],
-                [kv("Standard Deviation (&#176;C):", std_text), kv("MKT (&#176;C):", mkt_text)],
+                [kv(f"Min - Max {t1_lbl} ({t1_u}):", f"{min_t:.1f} {t1_u} - {max_t:.1f} {t1_u}"), kv(f"Avg {t1_lbl} ({t1_u}):", f"{avg_t:.1f} {t1_u}")],
+                [kv(f"Min - Max {t2_lbl} ({t2_u}):", f"{min_h:.1f} {t2_u} - {max_h:.1f} {t2_u}"), kv(f"Avg {t2_lbl} ({t2_u}):", f"{avg_h:.1f} {t2_u}")],
+                [kv(f"Standard Deviation ({t1_u}):", std_text), kv(f"MKT ({t1_u}):", mkt_text)],
             ], colWidths=[120 * mm, 70 * mm])
-        elif hw_profile == "Nakshatra (Temp)":
+        elif hw_profile in ("Nakshatra (Temp)", "Rajmudra (CHNL 1)"):
             observed_table = Table([
-                [kv("Min - Max Temperature (&#176;C):", f"{min_t:.1f} &#176;C - {max_t:.1f} &#176;C"), kv("Avg Temperature (&#176;C):", f"{avg_t:.1f} &#176;C")],
-                [kv("Standard Deviation (&#176;C):", std_text), kv("MKT (&#176;C):", mkt_text)],
+                [kv(f"Min - Max {t1_lbl} ({t1_u}):", f"{min_t:.1f} {t1_u} - {max_t:.1f} {t1_u}"), kv(f"Avg {t1_lbl} ({t1_u}):", f"{avg_t:.1f} {t1_u}")],
+                [kv(f"Standard Deviation ({t1_u}):", std_text), kv(f"MKT ({t1_u}):", mkt_text)],
             ], colWidths=[120 * mm, 70 * mm])
-        else: # Nakshatra (Hum)
+        elif hw_profile in ("Nakshatra (Hum)", "Rajmudra (CHNL 2)"): # Nakshatra (Hum)
             observed_table = Table([
-                [kv("Min - Max Humidity (%RH):", f"{min_h:.1f} %RH - {max_h:.1f} %RH"), kv("Avg Humidity (%RH):", f"{avg_h:.1f} %RH")],
+                [kv(f"Min - Max {t2_lbl} ({t2_u}):", f"{min_h:.1f} {t2_u} - {max_h:.1f} {t2_u}"), kv(f"Avg {t2_lbl} ({t2_u}):", f"{avg_h:.1f} {t2_u}")],
             ], colWidths=[120 * mm, 70 * mm])
 
         observed_table.setStyle(table_style)
@@ -282,45 +298,45 @@ class PDFReportGenerator:
 
             is_separate = self.config.get("graph_layout", "Combine") == "Separate"
             
-            if hw_profile == "Nakshatra (Temp)":
+            if hw_profile in ("Nakshatra (Temp)", "Rajmudra (CHNL 1)"):
                 temp_chart = self._make_trend_chart(
-                    dt_list, temps, "Temperature", "°C", color_hex="#5E5CE6", legend_fill="#E5E5FA",
+                    dt_list, temps, t1_lbl, t1_u_text, color_hex="#5E5CE6", legend_fill="#E5E5FA",
                     low=self.config['t_low'], high=self.config['t_high'],
-                    title="Temperature (°C)"
+                    title=f"{t1_lbl} ({t1_u_text})"
                 )
                 story.append(Image(temp_chart, width=190 * mm, height=85 * mm))
-            elif hw_profile == "Nakshatra (Hum)":
+            elif hw_profile in ("Nakshatra (Hum)", "Rajmudra (CHNL 2)"):
                 hum_chart = self._make_trend_chart(
-                    dt_list, hums, "Humidity", "%RH", color_hex="#34C759", legend_fill="#E6F9EC",
+                    dt_list, hums, t2_lbl, t2_u_text, color_hex="#34C759", legend_fill="#E6F9EC",
                     low=self.config['h_low'], high=self.config['h_high'],
-                    title="Humidity (%RH)"
+                    title=f"{t2_lbl} ({t2_u_text})"
                 )
                 story.append(Image(hum_chart, width=190 * mm, height=85 * mm))
             else:
                 if is_separate:
                     temp_chart = self._make_trend_chart(
-                        dt_list, temps, "Temperature", "°C", color_hex="#5E5CE6", legend_fill="#E5E5FA",
+                        dt_list, temps, t1_lbl, t1_u_text, color_hex="#5E5CE6", legend_fill="#E5E5FA",
                         low=self.config['t_low'], high=self.config['t_high'],
-                        title="Temperature (°C)"
+                        title=f"{t1_lbl} ({t1_u_text})"
                     )
                     hum_chart = self._make_trend_chart(
-                        dt_list, hums, "Humidity", "%RH", color_hex="#34C759", legend_fill="#E6F9EC",
+                        dt_list, hums, t2_lbl, t2_u_text, color_hex="#34C759", legend_fill="#E6F9EC",
                         low=self.config['h_low'], high=self.config['h_high'],
-                        title="Humidity (%RH)"
+                        title=f"{t2_lbl} ({t2_u_text})"
                     )
                     # Both charts on one page, slightly squashed height
                     story.append(Image(temp_chart, width=190 * mm, height=75 * mm))
                     story.append(Spacer(1, 10))
-                    story.append(Paragraph("Trend (Humidity)", ParagraphStyle("TrendTitle", parent=h_style, fontSize=14, textColor=colors.HexColor("#0f172a"), spaceBefore=5, spaceAfter=5)))
+                    story.append(Paragraph(f"Trend ({t2_lbl})", ParagraphStyle("TrendTitle", parent=h_style, fontSize=14, textColor=colors.HexColor("#0f172a"), spaceBefore=5, spaceAfter=5)))
                     story.append(Image(hum_chart, width=190 * mm, height=75 * mm))
                 else:
                     # Combine Temp and Hum
                     comb_chart = self._make_trend_chart(
-                        dt_list, temps, "Temperature", "°C", color_hex="#5E5CE6", legend_fill="#E5E5FA",
+                        dt_list, temps, t1_lbl, t1_u_text, color_hex="#5E5CE6", legend_fill="#E5E5FA",
                         low=self.config['t_low'], high=self.config['t_high'],
-                        values2=hums, label2="Humidity", unit2="%RH", color_hex2="#34C759", legend_fill2="#E6F9EC",
+                        values2=hums, label2=t2_lbl, unit2=t2_u_text, color_hex2="#34C759", legend_fill2="#E6F9EC",
                         low2=self.config['h_low'], high2=self.config['h_high'],
-                        title="Temperature (°C) & Humidity (%RH)"
+                        title=f"{t1_lbl} ({t1_u_text}) & {t2_lbl} ({t2_u_text})"
                     )
                     story.append(Image(comb_chart, width=190 * mm, height=85 * mm))
 
@@ -339,7 +355,7 @@ class PDFReportGenerator:
                 story.append(PageBreak())
 
                 title_para = Paragraph(
-                    "Temperature & Humidity Table",
+                    f"{t1_lbl} & {t2_lbl} Table",
                     ParagraphStyle("TableTitle", parent=h_style, alignment=TA_CENTER, fontSize=14, textColor=colors.black)
                 )
                 spacer = Spacer(1, 10)
@@ -349,16 +365,16 @@ class PDFReportGenerator:
 
                 current_cols = COLS
 
-                if hw_profile == "Nakshatra (Temp)":
-                    header_group = ["Date", "Time", "°C"]
+                if hw_profile in ("Nakshatra (Temp)", "Rajmudra (CHNL 1)"):
+                    header_group = ["Date", "Time", t1_u_text]
                     num_cols_per_block = 3
                     col_widths = [18*mm, 15*mm, 14.5*mm] * current_cols
-                elif hw_profile == "Nakshatra (Hum)":
-                    header_group = ["Date", "Time", "%RH"]
+                elif hw_profile in ("Nakshatra (Hum)", "Rajmudra (CHNL 2)"):
+                    header_group = ["Date", "Time", t2_u_text]
                     num_cols_per_block = 3
                     col_widths = [18*mm, 15*mm, 14.5*mm] * current_cols
                 else:
-                    header_group = ["Date", "Time", "°C", "%RH"]
+                    header_group = ["Date", "Time", t1_u_text, t2_u_text]
                     num_cols_per_block = 4
                     col_widths = [15*mm, 12.5*mm, 10*mm, 10*mm] * current_cols
 
@@ -372,13 +388,13 @@ class PDFReportGenerator:
                         if idx < num_records_this_page:
                             rec = page_records[idx]
                             dt_str_date, dt_str_time = dt_str_list[page_start + idx]
-                            if hw_profile == "Nakshatra (Temp)":
+                            if hw_profile in ("Nakshatra (Temp)", "Rajmudra (CHNL 1)"):
                                 row.extend([
                                     dt_str_date,
                                     dt_str_time,
                                     f"{rec['temperature']:.1f}"
                                 ])
-                            elif hw_profile == "Nakshatra (Hum)":
+                            elif hw_profile in ("Nakshatra (Hum)", "Rajmudra (CHNL 2)"):
                                 row.extend([
                                     dt_str_date,
                                     dt_str_time,
@@ -440,6 +456,14 @@ class PDFReportGenerator:
         total_pages = 1
         if dt_list:
             hw_profile = self.config.get("hardware_profile", "Nakshatra")
+            t1_lbl = self.config.get("t1_label", "Temperature")
+            t2_lbl = self.config.get("t2_label", "Humidity")
+            t1_u = self.config.get("t1_unit", "&#176;C")
+            t2_u = self.config.get("t2_unit", "%RH")
+            if t1_u == "°C": t1_u = "&#176;C"
+            if t2_u == "°C": t2_u = "&#176;C"
+            t1_u_text = self.config.get("t1_unit", "°C")
+            t2_u_text = self.config.get("t2_unit", "%RH")
             # Separate graphs now fit on 1 page!
             total_pages += 1
 
