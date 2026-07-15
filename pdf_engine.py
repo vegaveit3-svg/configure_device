@@ -79,9 +79,20 @@ class PDFReportGenerator:
         if low is not None:
             candidates.append(low)
 
-        y_top = max(max(candidates) + 5, 25)
-        y_bot = min(min(candidates) - 5, 0)
-        ax.set_ylim(y_bot, y_top)
+        if "Rajmudra" in self.config.get("hardware_profile", "Nakshatra"):
+            import math
+            import matplotlib.ticker as ticker
+            y_bot = math.floor(min(candidates) / 10.0) * 10
+            y_top = math.ceil(max(candidates) / 10.0) * 10
+            if y_top == y_bot:
+                y_bot -= 5
+                y_top += 5
+            ax.set_ylim(y_bot, y_top)
+            ax.yaxis.set_major_locator(ticker.MaxNLocator(integer=True, nbins=5))
+        else:
+            y_top = max(max(candidates) + 5, 25)
+            y_bot = min(min(candidates) - 5, 0)
+            ax.set_ylim(y_bot, y_top)
 
         if title:
             ax.set_title(title, loc='left', fontweight='bold', fontsize=12, pad=15)
@@ -182,24 +193,30 @@ class PDFReportGenerator:
         def kv(label_text, value_text):
             return Paragraph(f"<b>{label_text}</b> {value_text}", label_style)
 
-        temps = [r["temperature"] for r in self.records]
+        t_keys = ["temperature", "humidity", "t3", "h4", "t5", "t6", "t7", "t8", "t9", "t10"]
+        veer_data = [[r.get(k, 0) if k not in ("temperature", "humidity") else r[k] for r in self.records] for k in t_keys]
+        veer_stats = [(min(vals), max(vals), sum(vals)/len(vals)) if vals else (0,0,0) for vals in veer_data]
+
+        temps = veer_data[0]
         probes = [r.get("probe", r["temperature"]) for r in self.records]
-        hums = [r["humidity"] for r in self.records]
+        hums = veer_data[1]
+        t3s = veer_data[2]
+        h4s = veer_data[3]
         dt_list = [datetime.fromtimestamp(r["timestamp"], tz=IST) for r in self.records]
 
         start_dt = dt_list[0].strftime("%d-%m-%Y %H:%M:%S") if dt_list else "-"
         end_dt = dt_list[-1].strftime("%d-%m-%Y %H:%M:%S") if dt_list else "-"
 
-        min_t, max_t = (min(temps), max(temps)) if temps else (0, 0)
-        avg_t = sum(temps) / len(temps) if temps else 0
+        min_t, max_t, avg_t = veer_stats[0]
         mkt_t = self._calc_mkt(temps)
 
         min_p, max_p = (min(probes), max(probes)) if probes else (0, 0)
         avg_p = sum(probes) / len(probes) if probes else 0
         mkt_p = self._calc_mkt(probes)
 
-        min_h, max_h = (min(hums), max(hums)) if hums else (0, 0)
-        avg_h = sum(hums) / len(hums) if hums else 0
+        min_h, max_h, avg_h = veer_stats[1]
+        min_t3, max_t3, avg_t3 = veer_stats[2]
+        min_h4, max_h4, avg_h4 = veer_stats[3]
 
         def calc_std(vals):
             if not vals: return None
@@ -242,25 +259,47 @@ class PDFReportGenerator:
         h_high = self.config['h_high']
         h_range = f"{h_low:.1f} {t2_u} / <b>Max Set {t2_lbl} ({t2_u}):</b>{h_high:.1f} {t2_u}" if h_low is not None else "-"
 
+        logger_col_widths = [95 * mm, 95 * mm] if "Rajmudra" in hw_profile else [120 * mm, 70 * mm]
+
         if hw_profile == "Nakshatra" or hw_profile == "Rajmudra":
             logger_table = Table([
                 [kv("Start Date &amp; Time:", start_dt), kv("End Date &amp; Time:", end_dt)],
                 [kv("Sending Interval:", f"{self.config['sending_interval']} mins"), kv("Recording Interval:", f"{self.config['recording_interval']} mins")],
                 [kv(f"Min-Max {t1_lbl}:", f"{t_low:.1f} {t1_u} - {t_high:.1f} {t1_u}"), ""],
                 [kv(f"Min-Max {t2_lbl}:", f"{h_low:.1f} {t2_u} - {h_high:.1f} {t2_u}"), ""],
-            ], colWidths=[120 * mm, 70 * mm])
+            ], colWidths=logger_col_widths)
         elif hw_profile in ("Nakshatra (Temp)", "Rajmudra (T1)"):
             logger_table = Table([
                 [kv("Start Date &amp; Time:", start_dt), kv("End Date &amp; Time:", end_dt)],
                 [kv("Sending Interval:", f"{self.config['sending_interval']} mins"), kv("Recording Interval:", f"{self.config['recording_interval']} mins")],
                 [kv(f"Min-Max {t1_lbl}:", f"{t_low:.1f} {t1_u} - {t_high:.1f} {t1_u}"), ""],
-            ], colWidths=[120 * mm, 70 * mm])
+            ], colWidths=logger_col_widths)
         elif hw_profile in ("Nakshatra (Hum)", "Rajmudra (T2)"):
             logger_table = Table([
                 [kv("Start Date &amp; Time:", start_dt), kv("End Date &amp; Time:", end_dt)],
                 [kv("Sending Interval:", f"{self.config['sending_interval']} mins"), kv("Recording Interval:", f"{self.config['recording_interval']} mins")],
                 [kv(f"Min-Max {t2_lbl}:", f"{h_low:.1f} {t2_u} - {h_high:.1f} {t2_u}"), ""],
-            ], colWidths=[120 * mm, 70 * mm])
+            ], colWidths=logger_col_widths)
+        elif hw_profile in ("Rajmudra Pro", "Druv"):
+            rpc = self.config.get("rajpro_channels", (True, True, True, True))
+            rows = [
+                [kv("Start Date &amp; Time:", start_dt), kv("End Date &amp; Time:", end_dt)],
+                [kv("Sending Interval:", f"{self.config['sending_interval']} mins"), kv("Recording Interval:", f"{self.config['recording_interval']} mins")]
+            ]
+            if rpc[0]: rows.append([kv(f"Min-Max Chnl 1:", f"{t_low:.1f} {t1_u} - {t_high:.1f} {t1_u}"), ""])
+            if rpc[1]: rows.append([kv(f"Min-Max Chnl 2:", f"{t_low:.1f} {t1_u} - {t_high:.1f} {t1_u}"), ""])
+            if rpc[2]: rows.append([kv(f"Min-Max Chnl 3:", f"{t_low:.1f} {t1_u} - {t_high:.1f} {t1_u}"), ""])
+            if rpc[3]: rows.append([kv(f"Min-Max Chnl 4:", f"{h_low:.1f} {t2_u} - {h_high:.1f} {t2_u}"), ""])
+            logger_table = Table(rows, colWidths=[95 * mm, 95 * mm])
+        elif hw_profile == "Veer":
+            vc = self.config.get("veer_channels", (True,)*10)
+            rows = [
+                [kv("Start Date &amp; Time:", start_dt), kv("End Date &amp; Time:", end_dt)],
+                [kv("Sending Interval:", f"{self.config['sending_interval']} mins"), kv("Recording Interval:", f"{self.config['recording_interval']} mins")]
+            ]
+            for i in range(10):
+                if vc[i]: rows.append([kv(f"Min-Max Chnl {i+1}:", f"{t_low:.1f} {t1_u} - {t_high:.1f} {t1_u}"), ""])
+            logger_table = Table(rows, colWidths=[95 * mm, 95 * mm])
 
         logger_table.setStyle(table_style)
         story.append(logger_table)
@@ -275,16 +314,32 @@ class PDFReportGenerator:
                 [kv(f"Min - Max {t1_lbl} ({t1_u}):", f"{min_t:.1f} {t1_u} - {max_t:.1f} {t1_u}"), kv(f"Avg {t1_lbl} ({t1_u}):", f"{avg_t:.1f} {t1_u}")],
                 [kv(f"Min - Max {t2_lbl} ({t2_u}):", f"{min_h:.1f} {t2_u} - {max_h:.1f} {t2_u}"), kv(f"Avg {t2_lbl} ({t2_u}):", f"{avg_h:.1f} {t2_u}")],
                 [kv(f"Standard Deviation ({t1_u}):", std_text), kv(f"MKT ({t1_u}):", mkt_text)],
-            ], colWidths=[120 * mm, 70 * mm])
+            ], colWidths=[95 * mm, 95 * mm])
         elif hw_profile in ("Nakshatra (Temp)", "Rajmudra (CHNL 1)"):
             observed_table = Table([
                 [kv(f"Min - Max {t1_lbl} ({t1_u}):", f"{min_t:.1f} {t1_u} - {max_t:.1f} {t1_u}"), kv(f"Avg {t1_lbl} ({t1_u}):", f"{avg_t:.1f} {t1_u}")],
                 [kv(f"Standard Deviation ({t1_u}):", std_text), kv(f"MKT ({t1_u}):", mkt_text)],
-            ], colWidths=[120 * mm, 70 * mm])
+            ], colWidths=[95 * mm, 95 * mm])
         elif hw_profile in ("Nakshatra (Hum)", "Rajmudra (CHNL 2)"): # Nakshatra (Hum)
             observed_table = Table([
                 [kv(f"Min - Max {t2_lbl} ({t2_u}):", f"{min_h:.1f} {t2_u} - {max_h:.1f} {t2_u}"), kv(f"Avg {t2_lbl} ({t2_u}):", f"{avg_h:.1f} {t2_u}")],
-            ], colWidths=[120 * mm, 70 * mm])
+            ], colWidths=[95 * mm, 95 * mm])
+        elif hw_profile in ("Rajmudra Pro", "Druv"):
+            rpc = self.config.get("rajpro_channels", (True, True, True, True))
+            rows = []
+            if rpc[0]: rows.append([kv(f"Min-Max Chnl 1 ({t1_u}):", f"{min_t:.1f} {t1_u} - {max_t:.1f} {t1_u}"), kv(f"Avg Chnl 1:", f"{avg_t:.1f} {t1_u}")])
+            if rpc[1]: rows.append([kv(f"Min-Max Chnl 2 ({t1_u}):", f"{min_h:.1f} {t1_u} - {max_h:.1f} {t1_u}"), kv(f"Avg Chnl 2:", f"{avg_h:.1f} {t1_u}")])
+            if rpc[2]: rows.append([kv(f"Min-Max Chnl 3 ({t1_u}):", f"{min_t3:.1f} {t1_u} - {max_t3:.1f} {t1_u}"), kv(f"Avg Chnl 3:", f"{avg_t3:.1f} {t1_u}")])
+            if rpc[3]: rows.append([kv(f"Min-Max Chnl 4 ({t2_u}):", f"{min_h4:.1f} {t2_u} - {max_h4:.1f} {t2_u}"), kv(f"Avg Chnl 4:", f"{avg_h4:.1f} {t2_u}")])
+            observed_table = Table(rows, colWidths=[95 * mm, 95 * mm])
+        elif hw_profile == "Veer":
+            vc = self.config.get("veer_channels", (True,)*10)
+            rows = []
+            for i in range(10):
+                if vc[i]:
+                    c_min, c_max, c_avg = veer_stats[i]
+                    rows.append([kv(f"Min-Max Chnl {i+1} ({t1_u}):", f"{c_min:.1f} {t1_u} - {c_max:.1f} {t1_u}"), kv(f"Avg Chnl {i+1}:", f"{c_avg:.1f} {t1_u}")])
+            observed_table = Table(rows, colWidths=[95 * mm, 95 * mm])
 
         observed_table.setStyle(table_style)
         story.append(observed_table)
@@ -298,7 +353,105 @@ class PDFReportGenerator:
 
             is_separate = self.config.get("graph_layout", "Combine") == "Separate"
             
-            if hw_profile in ("Nakshatra (Temp)", "Rajmudra (CHNL 1)"):
+            if hw_profile in ("Rajmudra Pro", "Druv"):
+                rpc = self.config.get("rajpro_channels", (True, True, True, True))
+                charts_to_draw = []
+                c4_unit = t1_u_text if hw_profile == "Druv" else t2_u_text
+                c4_low = self.config['t_low'] if hw_profile == "Druv" else self.config['h_low']
+                c4_high = self.config['t_high'] if hw_profile == "Druv" else self.config['h_high']
+
+                if rpc[0] and rpc[1] and not is_separate:
+                    comb_chart = self._make_trend_chart(
+                        dt_list, temps, "Chnl 1", t1_u_text, color_hex="#5E5CE6", legend_fill="#E5E5FA",
+                        low=self.config['t_low'], high=self.config['t_high'],
+                        values2=hums, label2="Chnl 2", unit2=t1_u_text, color_hex2="#34C759", legend_fill2="#E6F9EC",
+                        low2=self.config['t_low'], high2=self.config['t_high'],
+                        title=f"Chnl 1 ({t1_u_text}) & Chnl 2 ({t1_u_text})"
+                    )
+                    charts_to_draw.append(("Chnl 1 & Chnl 2", comb_chart))
+                else:
+                    if rpc[0]:
+                        c1 = self._make_trend_chart(
+                            dt_list, temps, "Chnl 1", t1_u_text, color_hex="#5E5CE6", legend_fill="#E5E5FA",
+                            low=self.config['t_low'], high=self.config['t_high'],
+                            title=f"Chnl 1 ({t1_u_text})"
+                        )
+                        charts_to_draw.append(("Chnl 1", c1))
+                    if rpc[1]:
+                        c2 = self._make_trend_chart(
+                            dt_list, hums, "Chnl 2", t1_u_text, color_hex="#34C759", legend_fill="#E6F9EC",
+                            low=self.config['t_low'], high=self.config['t_high'],
+                            title=f"Chnl 2 ({t1_u_text})"
+                        )
+                        charts_to_draw.append(("Chnl 2", c2))
+                
+                if rpc[2] and rpc[3] and not is_separate:
+                    c34_comb = self._make_trend_chart(
+                        dt_list, t3s, "Chnl 3", t1_u_text, color_hex="#FF9500", legend_fill="#FFF3E0",
+                        low=self.config['t_low'], high=self.config['t_high'],
+                        values2=h4s, label2="Chnl 4", unit2=c4_unit, color_hex2="#FF3B30", legend_fill2="#FFEBEE",
+                        low2=c4_low, high2=c4_high,
+                        title=f"Chnl 3 ({t1_u_text}) & Chnl 4 ({c4_unit})"
+                    )
+                    charts_to_draw.append(("Chnl 3 & Chnl 4", c34_comb))
+                else:
+                    if rpc[2]:
+                        c3 = self._make_trend_chart(
+                            dt_list, t3s, "Chnl 3", t1_u_text, color_hex="#FF9500", legend_fill="#FFF3E0",
+                            low=self.config['t_low'], high=self.config['t_high'],
+                            title=f"Chnl 3 ({t1_u_text})"
+                        )
+                        charts_to_draw.append(("Chnl 3", c3))
+                    
+                    if rpc[3]:
+                        c4 = self._make_trend_chart(
+                            dt_list, h4s, "Chnl 4", c4_unit, color_hex="#FF3B30", legend_fill="#FFEBEE",
+                            low=c4_low, high=c4_high,
+                            title=f"Chnl 4 ({c4_unit})"
+                        )
+                        charts_to_draw.append(("Chnl 4", c4))
+            elif hw_profile == "Veer":
+                vc = self.config.get("veer_channels", (True,)*10)
+                charts_to_draw = []
+                colors_list = ["#5E5CE6", "#34C759", "#FF9500", "#FF3B30", "#AF52DE", "#FF2D55", "#007AFF", "#5AC8FA", "#4CD964", "#FFCC00"]
+                bg_list = ["#E5E5FA", "#E6F9EC", "#FFF3E0", "#FFEBEE", "#F4E5FA", "#FFE5EB", "#E5F0FF", "#E5F7FF", "#E6F9EA", "#FFF9E5"]
+                
+                for i in range(0, 10, 2):
+                    if vc[i] and vc[i+1] and not is_separate:
+                        comb_chart = self._make_trend_chart(
+                            dt_list, veer_data[i], f"Chnl {i+1}", t1_u_text, color_hex=colors_list[i], legend_fill=bg_list[i],
+                            low=self.config['t_low'], high=self.config['t_high'],
+                            values2=veer_data[i+1], label2=f"Chnl {i+2}", unit2=t1_u_text, color_hex2=colors_list[i+1], legend_fill2=bg_list[i+1],
+                            low2=self.config['t_low'], high2=self.config['t_high'],
+                            title=f"Chnl {i+1} ({t1_u_text}) & Chnl {i+2} ({t1_u_text})"
+                        )
+                        charts_to_draw.append((f"Chnl {i+1} & Chnl {i+2}", comb_chart))
+                    else:
+                        if vc[i]:
+                            c_a = self._make_trend_chart(
+                                dt_list, veer_data[i], f"Chnl {i+1}", t1_u_text, color_hex=colors_list[i], legend_fill=bg_list[i],
+                                low=self.config['t_low'], high=self.config['t_high'],
+                                title=f"Chnl {i+1} ({t1_u_text})"
+                            )
+                            charts_to_draw.append((f"Chnl {i+1}", c_a))
+                        if vc[i+1]:
+                            c_b = self._make_trend_chart(
+                                dt_list, veer_data[i+1], f"Chnl {i+2}", t1_u_text, color_hex=colors_list[i+1], legend_fill=bg_list[i+1],
+                                low=self.config['t_low'], high=self.config['t_high'],
+                                title=f"Chnl {i+2} ({t1_u_text})"
+                            )
+                            charts_to_draw.append((f"Chnl {i+2}", c_b))
+
+                for i, (ctitle, cimg) in enumerate(charts_to_draw):
+                    if i > 0 and i % 2 == 0:
+                        story.append(PageBreak())
+                    elif i > 0:
+                        story.append(Spacer(1, 10))
+                        story.append(Paragraph(f"Trend ({ctitle})", ParagraphStyle("TrendTitle", parent=h_style, fontSize=14, textColor=colors.HexColor("#0f172a"), spaceBefore=5, spaceAfter=5)))
+                    
+                    height = 75 * mm if len(charts_to_draw) > 1 else 85 * mm
+                    story.append(Image(cimg, width=190 * mm, height=height))
+            elif hw_profile in ("Nakshatra (Temp)", "Rajmudra (CHNL 1)"):
                 temp_chart = self._make_trend_chart(
                     dt_list, temps, t1_lbl, t1_u_text, color_hex="#5E5CE6", legend_fill="#E5E5FA",
                     low=self.config['t_low'], high=self.config['t_high'],
@@ -365,7 +518,33 @@ class PDFReportGenerator:
 
                 current_cols = COLS
 
-                if hw_profile in ("Nakshatra (Temp)", "Rajmudra (CHNL 1)"):
+                if hw_profile in ("Rajmudra Pro", "Druv"):
+                    rpc = self.config.get("rajpro_channels", (True, True, True, True))
+                    header_group = ["Date", "Time"]
+                    if rpc[0]: header_group.append("Ch1")
+                    if rpc[1]: header_group.append("Ch2")
+                    if rpc[2]: header_group.append("Ch3")
+                    if rpc[3]: header_group.append("Ch4")
+                    num_cols_per_block = len(header_group)
+                    # Use 2 blocks (columns) for Rajmudra Pro/Druv so it fits
+                    current_cols = 2
+                    # Recompute RECORDS_PER_PAGE for this page
+                    page_records = self.records[page_start : page_start + (ROWS_PER_PAGE * current_cols)]
+                    num_records_this_page = len(page_records)
+                    ch_w = max(10, 65 / (num_cols_per_block - 2)) if num_cols_per_block > 2 else 0
+                    col_widths = ([18*mm, 12*mm] + [ch_w*mm] * (num_cols_per_block - 2)) * current_cols
+                elif hw_profile == "Veer":
+                    vc = self.config.get("veer_channels", (True,)*10)
+                    header_group = ["Date", "Time"]
+                    for i in range(10):
+                        if vc[i]: header_group.append(f"Ch{i+1}")
+                    num_cols_per_block = len(header_group)
+                    current_cols = 1
+                    page_records = self.records[page_start : page_start + (ROWS_PER_PAGE * current_cols)]
+                    num_records_this_page = len(page_records)
+                    ch_w = max(10, 150 / (num_cols_per_block - 2)) if num_cols_per_block > 2 else 0
+                    col_widths = ([18*mm, 12*mm] + [ch_w*mm] * (num_cols_per_block - 2)) * current_cols
+                elif hw_profile in ("Nakshatra (Temp)", "Rajmudra (CHNL 1)"):
                     header_group = ["Date", "Time", t1_u_text]
                     num_cols_per_block = 3
                     col_widths = [18*mm, 15*mm, 14.5*mm] * current_cols
@@ -388,7 +567,20 @@ class PDFReportGenerator:
                         if idx < num_records_this_page:
                             rec = page_records[idx]
                             dt_str_date, dt_str_time = dt_str_list[page_start + idx]
-                            if hw_profile in ("Nakshatra (Temp)", "Rajmudra (CHNL 1)"):
+                            if hw_profile in ("Rajmudra Pro", "Druv"):
+                                rpc = self.config.get("rajpro_channels", (True, True, True, True))
+                                row.extend([dt_str_date, dt_str_time])
+                                if rpc[0]: row.append(f"{rec['temperature']:.1f}")
+                                if rpc[1]: row.append(f"{rec['humidity']:.1f}")
+                                if rpc[2]: row.append(f"{rec.get('t3', 0):.1f}")
+                                if rpc[3]: row.append(f"{rec.get('h4', 0):.1f}")
+                            elif hw_profile == "Veer":
+                                vc = self.config.get("veer_channels", (True,)*10)
+                                row.extend([dt_str_date, dt_str_time])
+                                t_keys = ["temperature", "humidity", "t3", "h4", "t5", "t6", "t7", "t8", "t9", "t10"]
+                                for i in range(10):
+                                    if vc[i]: row.append(f"{rec.get(t_keys[i], 0):.1f}")
+                            elif hw_profile in ("Nakshatra (Temp)", "Rajmudra (CHNL 1)"):
                                 row.extend([
                                     dt_str_date,
                                     dt_str_time,
@@ -423,7 +615,7 @@ class PDFReportGenerator:
                     ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
                     ('TOPPADDING', (0, 0), (-1, -1), 2),
                     ('TOPPADDING', (0, 0), (-1, 0), 4),
-                    ('BOTTOMPADDING', (0, 0), (-1, 0), 5),
+                    ('BOTTOMPADDING', (0, 0), (-1, 0), 2 if "Rajmudra" in hw_profile else 5),
                     ('TOPPADDING', (0, 1), (-1, 1), 5),
                 ]
 

@@ -52,8 +52,8 @@ class Theme:
     BG_ROOT = "#EEF1F7"
     BG_SIDEBAR = "#FFFFFF"
     BG_CARD = "#FFFFFF"
-    BG_INPUT = "#F3F4FA"
-    BG_HOVER = "#F6F7FC"
+    BG_INPUT = "#FFFFFF"
+    BG_HOVER = "#F3F4FA"
 
     TEXT_PRIMARY = "#191B24"
     TEXT_SECONDARY = "#5B6172"
@@ -67,31 +67,31 @@ class Theme:
 
     # Custom Button Colors (Kept as requested)
     BTN_BASE = "#6e2ab7"
-    BTN_HOVER = "#53208c"
+    BTN_HOVER = "#8b3ce0"
 
-    ACCENT_SUCCESS = "#10b981"
-    ACCENT_WARNING = "#f59e0b"
-    ACCENT_DANGER = "#ef4444"
-    ACCENT_INFO = "#0ea5e9"
+    ACCENT_SUCCESS = "#6e2ab7"
+    ACCENT_WARNING = "#6e2ab7"
+    ACCENT_DANGER = "#6e2ab7"
+    ACCENT_INFO = "#6e2ab7"
 
     DARK_PALETTE = {
-        "BG_ROOT": "#0F1117", "BG_SIDEBAR": "#171922", "BG_CARD": "#1B1E29",
-        "BG_INPUT": "#262A38", "BG_HOVER": "#242836",
-        "TEXT_PRIMARY": "#F1F2F8", "TEXT_SECONDARY": "#A6ACC1", "TEXT_MUTED": "#6C7288",
-        "BORDER": "#2B2F3F",
+        "BG_ROOT": "#0F1117", "BG_SIDEBAR": "#000000", "BG_CARD": "#171922",
+        "BG_INPUT": "#171922", "BG_HOVER": "#1B1E29",
+        "TEXT_PRIMARY": "#FFFFFF", "TEXT_SECONDARY": "#A6ACC1", "TEXT_MUTED": "#6C7288",
+        "BORDER": "#2C3142",
         "SHADOW": "#000000", "SHADOW_DARK": "#000000",
-        "BTN_BASE": "#8b3ce0", "BTN_HOVER": "#a35ceb",
-        "ACCENT_SUCCESS": "#34d399", "ACCENT_WARNING": "#fbbf24", "ACCENT_DANGER": "#f87171", "ACCENT_INFO": "#38bdf8"
+        "BTN_BASE": "#a35ceb", "BTN_HOVER": "#8b3ce0",
+        "ACCENT_SUCCESS": "#a35ceb", "ACCENT_WARNING": "#a35ceb", "ACCENT_DANGER": "#a35ceb", "ACCENT_INFO": "#a35ceb"
     }
 
     LIGHT_PALETTE = {
         "BG_ROOT": "#EEF1F7", "BG_SIDEBAR": "#FFFFFF", "BG_CARD": "#FFFFFF",
-        "BG_INPUT": "#F3F4FA", "BG_HOVER": "#F6F7FC",
+        "BG_INPUT": "#FFFFFF", "BG_HOVER": "#F3F4FA",
         "TEXT_PRIMARY": "#191B24", "TEXT_SECONDARY": "#5B6172", "TEXT_MUTED": "#9AA0B4",
         "BORDER": "#E4E7F1",
         "SHADOW": "#D7DAE8", "SHADOW_DARK": "#000000",
-        "BTN_BASE": "#6e2ab7", "BTN_HOVER": "#53208c",
-        "ACCENT_SUCCESS": "#059669", "ACCENT_WARNING": "#d97706", "ACCENT_DANGER": "#dc2626", "ACCENT_INFO": "#0284c7"
+        "BTN_BASE": "#6e2ab7", "BTN_HOVER": "#8b3ce0",
+        "ACCENT_SUCCESS": "#6e2ab7", "ACCENT_WARNING": "#6e2ab7", "ACCENT_DANGER": "#6e2ab7", "ACCENT_INFO": "#6e2ab7"
     }
 
     @classmethod
@@ -669,27 +669,12 @@ class TempU03ConfigTool:
     def _build_sidebar(self):
         # Logo Area
         logo_frame = tk.Frame(self.sidebar_frame, bg=Theme.BG_SIDEBAR)
-        logo_frame.pack(fill=tk.X, pady=(30, 40), padx=20)
+        logo_frame.pack(fill=tk.X, pady=(0, 0), padx=20)
         
-        try:
-            from PIL import Image, ImageTk
-            import os, sys
-            base_path = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
-            logo_path = os.path.join(base_path, 'assets', 'logo.png')
-            if os.path.exists(logo_path):
-                img = Image.open(logo_path)
-                img = img.resize((120, 120), Image.Resampling.LANCZOS)
-                self.logo_img = ImageTk.PhotoImage(img)
-                tk.Label(logo_frame, image=self.logo_img, bg=Theme.BG_SIDEBAR).pack(anchor="w", pady=(0, 10))
-            else:
-                raise FileNotFoundError
-        except Exception:
-            tk.Label(logo_frame, text="PRITHVI", bg=Theme.BG_SIDEBAR,
-                     fg=Theme.BTN_BASE, font=("Segoe UI", 22, "bold")).pack(anchor="w")
-                     
-        tk.Label(logo_frame, text="", bg=Theme.BG_SIDEBAR,
-                 fg=Theme.TEXT_SECONDARY, font=("Segoe UI", 10)).pack(anchor="w")
-
+        self.logo_label = tk.Label(logo_frame, bg=Theme.BG_SIDEBAR)
+        self.logo_label.pack(anchor="w", pady=(0, 0))
+        self._update_logo()
+        
         # Navigation Links
         nav_items = [
             ("data", "📁 Reports"),
@@ -698,8 +683,12 @@ class TempU03ConfigTool:
             # ("info", "ℹ️  Device Info")
         ]
 
+        # Use place to align perfectly with the Sensor Parameter card which starts at y=95 (header=70 + pady=25)
+        nav_container = tk.Frame(self.sidebar_frame, bg=Theme.BG_SIDEBAR)
+        nav_container.place(y=95, relwidth=1.0)
+
         for page_id, title in nav_items:
-            btn = ModernButton(self.sidebar_frame, text=title, variant="nav_inactive", 
+            btn = ModernButton(nav_container, text=title, variant="nav_inactive", 
                                anchor="w", padx=20, pady=13,
                                command=lambda p=page_id: self._show_page(p))
             btn.pack(fill=tk.X, padx=15, pady=6)
@@ -741,19 +730,42 @@ class TempU03ConfigTool:
                  fg=Theme.TEXT_SECONDARY, font=("Segoe UI", 10)).pack(side=tk.LEFT, padx=(0, 8))
 
         self.device_combo = ModernCombobox(conn_frame, width=15)
-        self.device_combo["values"] = ["Select Device", "Nakshatra", "Rajmudra", "Rajmudra Probe"]
+        self.device_combo["values"] = ["Select Device", "Nakshatra", "Rajmudra", "Rajmudra Pro", "Druv", "Veer"]
         self.device_combo.set("Select Device")
         self.device_combo.pack(side=tk.LEFT, padx=(0, 8))
 
         def on_device_select(event=None):
             device = self.device_combo.get()
             if hasattr(self, 'data_tree'):
-                if device == "Rajmudra":
-                    self.data_tree.heading("Temp (°C)", text="T1 (°C)")
-                    self.data_tree.heading("Humidity (%)", text="T2 (°C)")
+                if device in ("Rajmudra Pro", "Druv"):
+                    if device == "Druv":
+                        cols = ("#", "Timestamp", "Chnl 1 (°C)", "Chnl 2 (°C)", "Chnl 3 (°C)", "Chnl 4 (°C)")
+                    else:
+                        cols = ("#", "Timestamp", "Chnl 1 (°C)", "Chnl 2 (°C)", "Chnl 3 (°C)", "Chnl 4 (%)")
+                    self.data_tree.configure(columns=cols)
+                    for col, heading, width in zip(cols, cols, [60, 200, 100, 100, 100, 100]):
+                        self.data_tree.heading(col, text=heading)
+                        self.data_tree.column(col, width=width, anchor=tk.CENTER if col != "Timestamp" else tk.W)
+                elif device == "Veer":
+                    cols = ("#", "Timestamp") + tuple(f"Chnl {i} (°C)" for i in range(1, 11))
+                    self.data_tree.configure(columns=cols)
+                    widths = [60, 200] + [80]*10
+                    for col, width in zip(cols, widths):
+                        self.data_tree.heading(col, text=col)
+                        self.data_tree.column(col, width=width, anchor=tk.CENTER if col != "Timestamp" else tk.W)
                 else:
-                    self.data_tree.heading("Temp (°C)", text="Temp (°C)")
-                    self.data_tree.heading("Humidity (%)", text="Humidity (%)")
+                    cols = ("#", "Timestamp", "Temp (°C)", "Humidity (%)")
+                    self.data_tree.configure(columns=cols)
+                    for col, width in zip(cols, [80, 300, 150, 150]):
+                        self.data_tree.column(col, width=width, anchor=tk.CENTER if col != "Timestamp" else tk.W)
+                    if device == "Rajmudra":
+                        self.data_tree.heading("#", text="#")
+                        self.data_tree.heading("Timestamp", text="Timestamp")
+                        self.data_tree.heading("Temp (°C)", text="T1 (°C)")
+                        self.data_tree.heading("Humidity (%)", text="T2 (°C)")
+                    else:
+                        for col in cols:
+                            self.data_tree.heading(col, text=col)
         self.device_combo.bind("<<ComboboxSelected>>", on_device_select)
 
         tk.Label(conn_frame, text="Port:", bg=Theme.BG_ROOT,
@@ -771,7 +783,7 @@ class TempU03ConfigTool:
                     variant="secondary", width=3, padx=10).pack(side=tk.LEFT, padx=(0, 8))
 
         self.connect_btn = ModernButton(conn_frame, text="Connect",
-                                        command=self._toggle_connect, variant="primary", padx=20)
+                                        command=self._toggle_connect, variant="primary", padx=20, width=12)
         self.connect_btn.pack(side=tk.LEFT)
 
     def _show_page(self, page_id):
@@ -859,6 +871,9 @@ class TempU03ConfigTool:
         top_row.columnconfigure(1, weight=4, minsize=300)
 
         left_card = CardFrame(top_row, title="🌡️ Sensor Parameters")
+        if left_card._shadow_frame:
+            left_card._shadow_frame.configure(bg=Theme.SHADOW)
+        left_card.configure(highlightbackground=Theme.BORDER, highlightcolor=Theme.BORDER, highlightthickness=1)
         left_card.grid(row=0, column=0, sticky="nsew", padx=(0, 15))
 
         right_card = CardFrame(top_row, title="🌐 WiFi Credentials")
@@ -1004,8 +1019,10 @@ class TempU03ConfigTool:
             self.data_tree.column(col, width=width, anchor=tk.CENTER if col != "Timestamp" else tk.W)
 
         vsb = ttk.Scrollbar(table_frame, orient="vertical", command=self.data_tree.yview, style="Modern.Vertical.TScrollbar")
-        self.data_tree.configure(yscrollcommand=vsb.set)
+        hsb = ttk.Scrollbar(table_frame, orient="horizontal", command=self.data_tree.xview)
+        self.data_tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
 
+        hsb.pack(side=tk.BOTTOM, fill=tk.X)
         self.data_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=2, pady=2)
         vsb.pack(side=tk.RIGHT, fill=tk.Y)
 
@@ -1047,7 +1064,7 @@ class TempU03ConfigTool:
             tk.Label(report_form, text=label_text, bg=Theme.BG_CARD, fg=Theme.TEXT_SECONDARY, font=("Segoe UI", 10), anchor="w").grid(row=row, column=base_col, sticky="w", padx=(0, 10), pady=8)
             ModernEntry(report_form, textvariable=var, width=width).grid(row=row, column=base_col + 1, sticky="w", padx=(0, 40), pady=8)
 
-        self.report_title_var = tk.StringVar(value="Test")
+        self.report_title_var = tk.StringVar(value="")
         self.device_name_var = tk.StringVar(value="")
         self.make_var = tk.StringVar(value="PRITHVI")
         self.model_var = tk.StringVar(value="TempU-03")
@@ -1135,9 +1152,29 @@ Serial Commands Supported:
         self.root.bind("<F6>", lambda e: self._write_config())
         self.root.bind("<F7>", lambda e: self._start_logging())
 
+    def _update_logo(self):
+        if not hasattr(self, 'logo_label'): return
+        try:
+            from PIL import Image, ImageTk
+            import os, sys
+            base_path = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+            logo_name = 'logo_light.jpg' if Theme.is_dark else 'LOGO1.png'
+            logo_path = os.path.join(base_path, 'assets', logo_name)
+            if os.path.exists(logo_path):
+                img = Image.open(logo_path)
+                img = img.resize((120, 120), Image.Resampling.LANCZOS)
+                self.logo_img = ImageTk.PhotoImage(img)
+                self.logo_label.configure(image=self.logo_img, text="")
+            else:
+                raise FileNotFoundError
+        except Exception:
+            self.logo_label.configure(image="", text="PRITHVI", fg=Theme.BTN_BASE, font=("Segoe UI", 22, "bold"))
+
     def _toggle_theme(self):
         mapping = Theme.get_color_mapping()
         Theme.toggle()
+        
+        self._update_logo()
 
         if Theme.is_dark:
             self.theme_btn.config(text="☀️ Switch to Light Mode")
@@ -1280,7 +1317,7 @@ Serial Commands Supported:
 
         self.pause_read = True
         import time
-        time.sleep(0.15)
+        time.sleep(0.10)
         try:
             try:
                 self.serial_port.reset_input_buffer()
@@ -1303,7 +1340,7 @@ Serial Commands Supported:
                         response += chunk
                         if not expect_binary and b"\n" in response:
                             break
-                    time.sleep(0.05)
+                    time.sleep(0.01)
                 except Exception as e:
                     self._handle_disconnect()
                     return None
@@ -1420,6 +1457,8 @@ Serial Commands Supported:
             self._update_status("connected", f"Connected: {port}")
             self._append_activity(f"Connected to {port} (simulated)", "success")
             self.toast.show("Connected successfully!", "success")
+            if hasattr(self, 'device_combo') and self.device_combo.get() in ("Rajmudra Pro", "Druv", "Veer"):
+                self.root.after(500, self._download_data)
             return
 
         try:
@@ -1466,6 +1505,8 @@ Serial Commands Supported:
             self.read_thread = threading.Thread(target=self._read_loop, daemon=True)
             self.read_thread.start()
             
+            if hasattr(self, 'device_combo') and self.device_combo.get() in ("Rajmudra Pro", "Druv", "Veer"):
+                self.root.after(500, self._download_data)
             self.root.after(500, self._auto_fetch_device_id)
         except Exception as e:
             self._update_status("error", "Connection failed")
@@ -1743,7 +1784,7 @@ Serial Commands Supported:
             return
 
         records = []
-        if SERIAL_AVAILABLE:
+        if SERIAL_AVAILABLE and device not in ("Rajmudra Pro", "Druv", "Veer"):
             if 'buffer' not in locals():
                 buffer = bytearray()
             self.serial_port.timeout = 0.1
@@ -1794,13 +1835,28 @@ Serial Commands Supported:
                         idx += 1
         else:
             import random
-            for i in range(10):
-                ts = int(time.time()) - i * 60
-                records.append({
-                    "timestamp": ts,
-                    "temperature": round(20 + random.uniform(-5, 5), 1),
-                    "humidity": round(50 + random.uniform(-10, 10), 1)
-                })
+            if device in ("Rajmudra Pro", "Druv", "Veer"):
+                for i in range(50):
+                    ts = int(time.time()) - (50 - i) * 60
+                    rec = {
+                        "timestamp": ts,
+                        "temperature": 25.0 + random.uniform(-2, 2),
+                        "humidity": 50.0 + random.uniform(-5, 5),
+                        "t3": 25.0 + random.uniform(-2, 2),
+                        "h4": 50.0 + random.uniform(-5, 5) if device == "Rajmudra Pro" else 25.0 + random.uniform(-2, 2)
+                    }
+                    if device == "Veer":
+                        for ch in range(5, 11):
+                            rec[f"t{ch}"] = 25.0 + random.uniform(-2, 2)
+                    records.append(rec)
+            else:
+                for i in range(10):
+                    ts = int(time.time()) - i * 60
+                    records.append({
+                        "timestamp": ts,
+                        "temperature": round(20 + random.uniform(-5, 5), 1),
+                        "humidity": round(50 + random.uniform(-10, 10), 1)
+                    })
 
         self.downloaded_records = records
 
@@ -1808,11 +1864,27 @@ Serial Commands Supported:
             self.data_tree.delete(item)
 
         IST_local = timezone(timedelta(hours=5, minutes=30))
-        for i, rec in enumerate(records[:25]):
+        device = self.device_combo.get() if hasattr(self, 'device_combo') else "Nakshatra"
+        for i, rec in enumerate(records[:50]):
             dt = datetime.fromtimestamp(rec["timestamp"], tz=IST_local).strftime("%Y-%m-%d %H:%M:%S")
-            self.data_tree.insert("", tk.END, values=(
-                i + 1, dt, f"{rec['temperature']:.1f}", f"{rec['humidity']:.1f}"
-            ))
+            if device in ("Rajmudra Pro", "Druv"):
+                self.data_tree.insert("", tk.END, values=(
+                    i + 1, dt, f"{rec.get('temperature', 0):.1f}", f"{rec.get('humidity', 0):.1f}",
+                    f"{rec.get('t3', 0):.1f}", f"{rec.get('h4', 0):.1f}"
+                ))
+            elif device == "Veer":
+                self.data_tree.insert("", tk.END, values=(
+                    i + 1, dt,
+                    f"{rec.get('temperature', 0):.1f}", f"{rec.get('humidity', 0):.1f}",
+                    f"{rec.get('t3', 0):.1f}", f"{rec.get('h4', 0):.1f}",
+                    f"{rec.get('t5', 0):.1f}", f"{rec.get('t6', 0):.1f}",
+                    f"{rec.get('t7', 0):.1f}", f"{rec.get('t8', 0):.1f}",
+                    f"{rec.get('t9', 0):.1f}", f"{rec.get('t10', 0):.1f}"
+                ))
+            else:
+                self.data_tree.insert("", tk.END, values=(
+                    i + 1, dt, f"{rec.get('temperature', 0):.1f}", f"{rec.get('humidity', 0):.1f}"
+                ))
 
         display_count = f"{len(records)} records" if len(records) > 25 else f"{len(records)} records"
         self.data_counter.config(text=display_count)
@@ -1957,12 +2029,14 @@ Serial Commands Supported:
                 return
 
         if auto:
-            self._do_generate_pdf_report(auto=True, date_mode="All", start_date="", end_date="", temp_mode="Dual")
+            hw_profile = self.device_combo.get() if hasattr(self, 'device_combo') and self.device_combo.get() != "Select Device" else "Nakshatra"
+            self._do_generate_report(auto=True, export_format="PDF", date_mode="All", start_date="", end_date="", hardware_profile=hw_profile)
             return
 
         modal = tk.Toplevel(self.root)
         modal.title("Generate Report")
-        modal.geometry("480x600")
+        modal.geometry("560x650")
+        modal.resizable(False, False)
         modal.transient(self.root)
         modal.configure(bg=Theme.BG_CARD)
 
@@ -1981,8 +2055,9 @@ Serial Commands Supported:
         main_frame = tk.Frame(modal, bg=Theme.BG_CARD)
         main_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=20)
 
+        selected_dev_for_title = self.device_combo.get() if (hasattr(self, 'device_combo') and self.device_combo.get() != "Select Device") else "Nakshatra"
         ttk.Label(main_frame, text="Report Name:", style="ModalTitle.TLabel").pack(pady=(10, 0))
-        report_title_lbl = ttk.Label(main_frame, text=self.report_title_var.get().strip() or "Data Report", style="Modal.TLabel")
+        report_title_lbl = ttk.Label(main_frame, text=self.report_title_var.get().strip() or f"{selected_dev_for_title} Report", style="Modal.TLabel")
         report_title_lbl.pack(pady=(0, 15))
 
         export_format_frame = tk.Frame(main_frame, bg=Theme.BG_CARD)
@@ -2082,10 +2157,35 @@ Serial Commands Supported:
         graph_opts_frame = ttk.LabelFrame(right_col, text="Graph Layout", style="Modal.TLabelframe")
         ttk.Radiobutton(graph_opts_frame, text="Combine", variable=graph_layout_var, value="Combine", style="Modal.TRadiobutton").pack(anchor=tk.W, padx=15, pady=4)
         ttk.Radiobutton(graph_opts_frame, text="Separate", variable=graph_layout_var, value="Separate", style="Modal.TRadiobutton").pack(anchor=tk.W, padx=15, pady=4)
+        
+        rajpro_ch1_var = tk.BooleanVar(value=True)
+        rajpro_ch2_var = tk.BooleanVar(value=True)
+        rajpro_ch3_var = tk.BooleanVar(value=True)
+        rajpro_ch4_var = tk.BooleanVar(value=True)
+        
+        rajpro_opts_frame = ttk.LabelFrame(right_col, text="4-Channel Options", style="Modal.TLabelframe")
+        
+        self.veer_ch_vars = [tk.BooleanVar(value=True) for _ in range(10)]
+        veer_opts_frame = ttk.LabelFrame(right_col, text="10-Channel Options (Veer)", style="Modal.TLabelframe")
 
         def update_graph_layout():
-            if nak_temp_var.get() and nak_hum_var.get():
-                graph_opts_frame.pack(side=tk.TOP, fill=tk.X, expand=False, pady=(10, 0))
+            hw = hardware_profile_var.get()
+            if hw in ("Nakshatra", "Rajmudra"):
+                if nak_temp_var.get() and nak_hum_var.get():
+                    graph_opts_frame.pack(side=tk.TOP, fill=tk.X, expand=False, pady=(10, 0))
+                else:
+                    graph_opts_frame.pack_forget()
+            elif hw in ("Rajmudra Pro", "Druv"):
+                if (rajpro_ch1_var.get() and rajpro_ch2_var.get()) or (rajpro_ch3_var.get() and rajpro_ch4_var.get()):
+                    graph_opts_frame.pack(side=tk.TOP, fill=tk.X, expand=False, pady=(10, 0))
+                else:
+                    graph_opts_frame.pack_forget()
+            elif hw == "Veer":
+                can_combine = any((self.veer_ch_vars[i].get() and self.veer_ch_vars[i+1].get()) for i in range(0, 10, 2))
+                if can_combine:
+                    graph_opts_frame.pack(side=tk.TOP, fill=tk.X, expand=False, pady=(10, 0))
+                else:
+                    graph_opts_frame.pack_forget()
             else:
                 graph_opts_frame.pack_forget()
 
@@ -2093,29 +2193,60 @@ Serial Commands Supported:
         temp_chk.pack(anchor=tk.W, padx=15, pady=4)
         hum_chk = ttk.Checkbutton(nak_opts_frame, text="Humidity", variable=nak_hum_var, style="Modal.TCheckbutton", command=update_graph_layout)
         hum_chk.pack(anchor=tk.W, padx=15, pady=4)
+        
+        ttk.Checkbutton(rajpro_opts_frame, text="Channel 1 (Temp)", variable=rajpro_ch1_var, style="Modal.TCheckbutton", command=update_graph_layout).pack(anchor=tk.W, padx=15, pady=4)
+        ttk.Checkbutton(rajpro_opts_frame, text="Channel 2 (Temp)", variable=rajpro_ch2_var, style="Modal.TCheckbutton", command=update_graph_layout).pack(anchor=tk.W, padx=15, pady=4)
+        ttk.Checkbutton(rajpro_opts_frame, text="Channel 3 (Temp)", variable=rajpro_ch3_var, style="Modal.TCheckbutton", command=update_graph_layout).pack(anchor=tk.W, padx=15, pady=4)
+        ch4_chk = ttk.Checkbutton(rajpro_opts_frame, text="Channel 4", variable=rajpro_ch4_var, style="Modal.TCheckbutton", command=update_graph_layout)
+        ch4_chk.pack(anchor=tk.W, padx=15, pady=4)
+        
+        for i in range(10):
+            r = i // 2
+            c = i % 2
+            ttk.Checkbutton(veer_opts_frame, text=f"Channel {i+1} (Temp)", variable=self.veer_ch_vars[i], style="Modal.TCheckbutton", command=update_graph_layout).grid(row=r, column=c, padx=15, pady=4, sticky=tk.W)
 
         def toggle_nak_opts():
             hw = hardware_profile_var.get()
-            if hw in ("Nakshatra", "Rajmudra"):
+            if hw in ("Nakshatra", "Rajmudra", "Rajmudra Pro", "Druv", "Veer"):
                 right_col.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=5)
-                nak_opts_frame.pack(side=tk.TOP, fill=tk.X, expand=False)
-                if hw == "Rajmudra":
-                    nak_opts_frame.config(text="Rajmudra Options")
-                    temp_chk.config(text="T1")
-                    hum_chk.config(text="T2")
+                if hw in ("Rajmudra Pro", "Druv"):
+                    nak_opts_frame.pack_forget()
+                    veer_opts_frame.pack_forget()
+                    rajpro_opts_frame.pack(side=tk.TOP, fill=tk.X, expand=False)
+                    if hw == "Druv":
+                        ch4_chk.config(text="Channel 4 (Temp)")
+                    else:
+                        ch4_chk.config(text="Channel 4 (Humidity)")
+                elif hw == "Veer":
+                    nak_opts_frame.pack_forget()
+                    rajpro_opts_frame.pack_forget()
+                    veer_opts_frame.pack(side=tk.TOP, fill=tk.X, expand=False)
                 else:
-                    nak_opts_frame.config(text="Nakshatra Options")
-                    temp_chk.config(text="Temperature")
-                    hum_chk.config(text="Humidity")
+                    rajpro_opts_frame.pack_forget()
+                    veer_opts_frame.pack_forget()
+                    nak_opts_frame.pack(side=tk.TOP, fill=tk.X, expand=False)
+                    if hw == "Rajmudra":
+                        nak_opts_frame.config(text="Rajmudra Options")
+                        temp_chk.config(text="T1")
+                        hum_chk.config(text="T2")
+                    else:
+                        nak_opts_frame.config(text="Nakshatra Options")
+                        temp_chk.config(text="Temperature")
+                        hum_chk.config(text="Humidity")
                 update_graph_layout()
             else:
                 right_col.pack_forget()
                 nak_opts_frame.pack_forget()
+                rajpro_opts_frame.pack_forget()
+                veer_opts_frame.pack_forget()
                 graph_opts_frame.pack_forget()
 
         ttk.Radiobutton(profile_frame, text="Nakshatra", variable=hardware_profile_var, value="Nakshatra", style="Modal.TRadiobutton", command=toggle_nak_opts).pack(anchor=tk.W, padx=15, pady=4)
         ttk.Radiobutton(profile_frame, text="Rajmudra", variable=hardware_profile_var, value="Rajmudra", style="Modal.TRadiobutton", command=toggle_nak_opts).pack(anchor=tk.W, padx=15, pady=4)
         ttk.Radiobutton(profile_frame, text="Rajmudra Probe", variable=hardware_profile_var, value="Rajmudra Probe", style="Modal.TRadiobutton", command=toggle_nak_opts).pack(anchor=tk.W, padx=15, pady=4)
+        ttk.Radiobutton(profile_frame, text="Rajmudra Pro", variable=hardware_profile_var, value="Rajmudra Pro", style="Modal.TRadiobutton", command=toggle_nak_opts).pack(anchor=tk.W, padx=15, pady=4)
+        ttk.Radiobutton(profile_frame, text="Druv", variable=hardware_profile_var, value="Druv", style="Modal.TRadiobutton", command=toggle_nak_opts).pack(anchor=tk.W, padx=15, pady=4)
+        ttk.Radiobutton(profile_frame, text="Veer", variable=hardware_profile_var, value="Veer", style="Modal.TRadiobutton", command=toggle_nak_opts).pack(anchor=tk.W, padx=15, pady=4)
         ttk.Radiobutton(profile_frame, text="Prithvi", variable=hardware_profile_var, value="Prithvi", style="Modal.TRadiobutton", command=toggle_nak_opts).pack(anchor=tk.W, padx=15, pady=4)
 
         toggle_nak_opts()
@@ -2164,15 +2295,27 @@ Serial Commands Supported:
                     hardware_profile = "Rajmudra (T1)"
                 elif nak_hum_var.get():
                     hardware_profile = "Rajmudra (T2)"
+            rajpro_channels = (True, True, True, True)
+            veer_channels = tuple(True for _ in range(10))
+            if hardware_profile in ("Rajmudra Pro", "Druv"):
+                if not any([rajpro_ch1_var.get(), rajpro_ch2_var.get(), rajpro_ch3_var.get(), rajpro_ch4_var.get()]):
+                    self.toast.show(f"Please select at least one channel for {hardware_profile}", "error")
+                    return
+                rajpro_channels = (rajpro_ch1_var.get(), rajpro_ch2_var.get(), rajpro_ch3_var.get(), rajpro_ch4_var.get())
+            elif hardware_profile == "Veer":
+                if not any(v.get() for v in self.veer_ch_vars):
+                    self.toast.show(f"Please select at least one channel for {hardware_profile}", "error")
+                    return
+                veer_channels = tuple(v.get() for v in self.veer_ch_vars)
             export_format = export_format_var.get()
             gl = graph_layout_var.get()
             modal.destroy()
-            self._do_generate_report(auto=False, export_format=export_format, date_mode=date_mode, start_date=start_str, end_date=end_str, hardware_profile=hardware_profile, graph_layout=gl)
+            self._do_generate_report(auto=False, export_format=export_format, date_mode=date_mode, start_date=start_str, end_date=end_str, hardware_profile=hardware_profile, graph_layout=gl, rajpro_channels=rajpro_channels, veer_channels=veer_channels)
 
-        ModernButton(btn_frame, text="Generate", command=on_generate, variant="primary").pack(side=tk.LEFT, padx=10)
-        ModernButton(btn_frame, text="Cancel", command=modal.destroy, variant="secondary").pack(side=tk.LEFT, padx=10)
+        ModernButton(btn_frame, text="Generate", command=on_generate, variant="primary", padx=40).pack(side=tk.LEFT, padx=15)
+        ModernButton(btn_frame, text="Cancel", command=modal.destroy, variant="secondary", padx=40).pack(side=tk.LEFT, padx=15)
 
-    def _do_generate_report(self, auto, export_format, date_mode, start_date, end_date, hardware_profile, graph_layout="Combine"):
+    def _do_generate_report(self, auto, export_format, date_mode, start_date, end_date, hardware_profile, graph_layout="Combine", rajpro_channels=(True,True,True,True), veer_channels=(True,)*10):
         filtered_records = self.downloaded_records
         if date_mode == "Custom" and start_date and end_date:
             try:
@@ -2223,11 +2366,12 @@ Serial Commands Supported:
             "t1_label": t1_label,
             "t2_label": t2_label,
             "t1_unit": "°C",
-            "t2_unit": t2_unit
+            "t2_unit": t2_unit,
+            "rajpro_channels": rajpro_channels
         }
 
         meta = {
-            "report_title": self.report_title_var.get().strip() or "Data Report",
+            "report_title": self.report_title_var.get().strip() or f"{hardware_profile} Report",
             "email": self.report_email_var.get().strip() or "-",
             "generated_at": datetime.now(IST).strftime("%d-%m-%Y %H:%M:%S")
         }
@@ -2260,7 +2404,14 @@ Serial Commands Supported:
                     wb = openpyxl.Workbook()
                     
                     import math
+                    import re
                     from openpyxl.styles import Font, PatternFill, Alignment
+
+                    def sanitize_excel_str(val):
+                        if isinstance(val, str):
+                            # Remove control characters that break XML (e.g., null bytes, etc)
+                            return re.sub(r'[\000-\010]|[\013-\014]|[\016-\037]', '', val)
+                        return val
 
                     # Sheet 1: Details
                     ws_details = wb.active
@@ -2318,6 +2469,9 @@ Serial Commands Supported:
                             ws_details.add_image(xl_img, 'A1')
                     except Exception as e:
                         pass
+
+                    _orig_details_append = ws_details.append
+                    ws_details.append = lambda row: _orig_details_append([sanitize_excel_str(x) for x in row])
 
                     ws_details.append(["Report"])
                     ws_details.append([meta.get("report_title", "")])
@@ -2396,12 +2550,47 @@ Serial Commands Supported:
                         
                     # Sheet 2: Data
                     ws_data = wb.create_sheet(title="data")
-                    if hardware_profile in ("Rajmudra", "Prithvi"):
-                        ws_data.append(["Timestamp", "T1 (\u00b0C)", "T2 (\u00b0C)"])
+                    _orig_data_append = ws_data.append
+                    ws_data.append = lambda row: _orig_data_append([sanitize_excel_str(x) for x in row])
+                    
+                    if hardware_profile in ("Rajmudra Pro", "Druv"):
+                        headers = ["Timestamp"]
+                        if rajpro_channels[0]: headers.append("Chnl 1 / Temp (°C)")
+                        if rajpro_channels[1]: headers.append("Chnl 2 / Temp (°C)")
+                        if rajpro_channels[2]: headers.append("Chnl 3 / Temp (°C)")
+                        if rajpro_channels[3]: 
+                            if hardware_profile == "Druv":
+                                headers.append("Chnl 4 / Temp (°C)")
+                            else:
+                                headers.append("Chnl 4 / Humidity (%)")
+                        ws_data.append(headers)
+                        for r in filtered_records:
+                            dt = datetime.fromtimestamp(r["timestamp"], tz=IST).strftime("%Y-%m-%d %H:%M:%S")
+                            row = [dt]
+                            if rajpro_channels[0]: row.append(f"{float(r['temperature']):.1f}")
+                            if rajpro_channels[1]: row.append(f"{float(r['humidity']):.1f}")
+                            if rajpro_channels[2]: row.append(f"{float(r.get('t3', 0)):.1f}")
+                            if rajpro_channels[3]: row.append(f"{float(r.get('h4', 0)):.1f}")
+                            ws_data.append(row)
+                    elif hardware_profile == "Veer":
+                        headers = ["Timestamp"]
+                        for i in range(10):
+                            if veer_channels[i]: headers.append(f"Chnl {i+1} / Temp (°C)")
+                        ws_data.append(headers)
+                        t_keys = ["temperature", "humidity", "t3", "h4", "t5", "t6", "t7", "t8", "t9", "t10"]
+                        for r in filtered_records:
+                            dt = datetime.fromtimestamp(r["timestamp"], tz=IST).strftime("%Y-%m-%d %H:%M:%S")
+                            row = [dt]
+                            for i in range(10):
+                                if veer_channels[i]:
+                                    row.append(f"{float(r.get(t_keys[i], 0)):.1f}")
+                            ws_data.append(row)
+                    elif hardware_profile in ("Rajmudra", "Prithvi"):
+                        ws_data.append(["Timestamp", "T1 (°C)", "T2 (°C)"])
                         for r in filtered_records:
                             dt = datetime.fromtimestamp(r["timestamp"], tz=IST).strftime("%Y-%m-%d %H:%M:%S")
                             ws_data.append([dt, f"{float(r['temperature']):.1f}", f"{float(r['humidity']):.1f}"])
-                    elif hardware_profile == "Rajmudra Probe":
+                    # elif hardware_profile == "Rajmudra Probe":
                         ws_data.append(["Timestamp", "Chnl 1 / Temp (\u00b0C)", "Chnl 2 / Humidity (%)"])
                         for r in filtered_records:
                             dt = datetime.fromtimestamp(r["timestamp"], tz=IST).strftime("%Y-%m-%d %H:%M:%S")
@@ -2480,6 +2669,12 @@ Serial Commands Supported:
 # Main
 # ============================================================
 if __name__ == "__main__":
+    try:
+        from ctypes import windll
+        windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        pass
+
     try:
         import login
         if login.is_session_valid():

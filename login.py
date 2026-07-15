@@ -112,8 +112,8 @@ class LoginWindow:
         self.login_btn.pack(fill=tk.X, padx=30, pady=15, ipady=10)
         
         # Bind hover events for button
-        self.login_btn.bind("<Enter>", lambda e: self.login_btn.config(bg=Theme.BTN_HOVER))
-        self.login_btn.bind("<Leave>", lambda e: self.login_btn.config(bg=Theme.BTN_BASE))
+        self.login_btn.bind("<Enter>", lambda e: self.login_btn.configure(bg=Theme.BTN_HOVER))
+        self.login_btn.bind("<Leave>", lambda e: self.login_btn.configure(bg=Theme.BTN_BASE))
 
         # Bind enter key
         self.root.bind('<Return>', lambda e: self.do_login())
@@ -126,7 +126,7 @@ class LoginWindow:
         self.root.geometry(f"{width}x{height}+{x}+{y}")
 
     def set_status(self, text, color):
-        self.status_label.config(text=text, fg=color)
+        self.status_label.configure(text=text, fg=color)
         self.root.update()
 
     def save_session(self, email):
@@ -145,7 +145,7 @@ class LoginWindow:
             return
             
         self.set_status("Authenticating...", Theme.TEXT_SECONDARY)
-        self.login_btn.config(state=tk.DISABLED, text="A U T H E N T I C A T I N G . . .")
+        self.login_btn.configure(state=tk.DISABLED, text="A U T H E N T I C A T I N G . . .")
         
         def authenticate():
             try:
@@ -175,26 +175,30 @@ class LoginWindow:
                     self.root.after(1500, self.launch_main_app)
                 else:
                     self.set_status(f"Login failed. Check credentials.", Theme.ACCENT_DANGER)
-                    self.login_btn.config(state=tk.NORMAL, text="L O G I N")
+                    self.login_btn.configure(state=tk.NORMAL, text="L O G I N")
                     
             except requests.exceptions.RequestException as e:
                 self.set_status("Connection error. Check your internet.", Theme.ACCENT_DANGER)
-                self.login_btn.config(state=tk.NORMAL, text="L O G I N")
+                self.login_btn.configure(state=tk.NORMAL, text="L O G I N")
 
         threading.Thread(target=authenticate, daemon=True).start()
 
     def launch_main_app(self):
-        self.root.destroy()
-        launch_config_tool()
+        for widget in self.root.winfo_children():
+            widget.destroy()
+        launch_config_tool(self.root)
 
-def launch_config_tool():
+def launch_config_tool(existing_root=None):
     try:
         import config_tool
-        main_root = tk.Tk()
-        app = config_tool.TempU03ConfigTool(main_root)
-        main_root.mainloop()
+        if existing_root:
+            app = config_tool.TempU03ConfigTool(existing_root)
+        else:
+            main_root = tk.Tk()
+            app = config_tool.TempU03ConfigTool(main_root)
+            main_root.mainloop()
     except Exception as e:
-        err_root = tk.Tk()
+        err_root = existing_root if existing_root else tk.Tk()
         err_root.withdraw()
         messagebox.showerror("Error", f"Failed to launch main application:\n{e}")
         sys.exit(1)
@@ -222,6 +226,12 @@ def get_logged_in_email():
         return ''
 
 if __name__ == "__main__":
+    try:
+        from ctypes import windll
+        windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        pass
+
     try:
         import requests
     except ImportError:
